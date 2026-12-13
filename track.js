@@ -160,9 +160,10 @@ function render(){
   const V = X(), el = document.getElementById("vTrack"); if (!el) return; if (!V.mgmt()) { el.innerHTML = ""; return; }
   const esc = V.esc; loadSubs(V.S.week); loadLU();
   const pend = (T.lu || []).filter(x => x.status === "pending");
-  let html = `<div class="bar"><div><h1>Tracking</h1><div class="sub">Who submitted this week's reports, and level-up forms waiting for approval</div></div></div>
-    <div class="bar"><div class="seg" role="group"><button data-tt="subs" aria-pressed="${T.tab === "subs"}">Report submissions</button><button data-tt="lu" aria-pressed="${T.tab === "lu"}">Level-ups${pend.length ? ` (${pend.length} waiting)` : ""}</button></div></div>`;
-  if (T.tab === "subs") {
+  let html = `<div class="bar"><div><h1>Tracking</h1><div class="sub">Report submissions, level-up approvals and coach ranking</div></div></div>
+    <div class="bar"><div class="seg" role="group"><button data-tt="subs" aria-pressed="${T.tab === "subs"}">Report submissions</button><button data-tt="lu" aria-pressed="${T.tab === "lu"}">Level-ups${pend.length ? ` (${pend.length} waiting)` : ""}</button><button data-tt="rank" aria-pressed="${T.tab === "rank"}">Coach ranking</button></div></div>`;
+  if (T.tab === "rank") html += `<div id="rankBox"></div>`;
+  else if (T.tab === "subs") {
     const subs = T.subs[V.S.week]; const ids = V.visibleCoachIds().filter(id => coachCounts(id).ks.length).sort((a, b) => V.coachName(a).localeCompare(V.coachName(b)));
     if (!subs) html += `<div class="list"><div class="empty">Loading…</div></div>`;
     else { const n = ids.filter(id => subs[id]).length;
@@ -187,6 +188,7 @@ function render(){
   }
   el.innerHTML = html;
   el.querySelectorAll("[data-tt]").forEach(b => b.onclick = () => { T.tab = b.dataset.tt; if (T.tab === "lu") T.lu = null; V.render(); });
+  if (T.tab === "rank" && window.VXR) VXR.render(document.getElementById("rankBox"));
   el.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { V.S.coachSel = b.dataset.open; V.S.view = "swimmers"; V.S.allLv = true; V.render(); window.scrollTo(0, 0); });
   el.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const s = T.subs[V.S.week][b.dataset.rev];
     const { error } = await V.sb.from("acad_submissions").update({ reviewed_at: new Date().toISOString(), reviewed_by: V.S.me.id }).eq("id", s.id);
