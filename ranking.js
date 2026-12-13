@@ -164,5 +164,5 @@ function exportXls(){
   XLSX.writeFile(wb, `Vortex coach ranking ${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
-window.VXR = { render };
+window.VXK = { render };
 })();
