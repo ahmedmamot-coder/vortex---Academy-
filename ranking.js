@@ -1,9 +1,9 @@
-/* Coach ranking (management): approved level-ups per coach, level-up rate, average time per level, monthly supervisor score. Uses window.VX. */
+/* Coach ranking (management): approved level-ups per coach, level-up rate, average time per level, supervisor score per term. Uses window.VX. */
 (() => {
 const X = () => window.VX;
 const R = { prog: "all", period: "all", rows: null, loading: false, key: "", scores: null, first: null, sort: "lu" };
 const PROGS = [["all", "All programs"], ["kids", "Kids"], ["ladies", "Ladies"], ["men", "Male adults"]];
-const PERIODS = [["all", "Since the app started"], ["month", "This month"], ["3m", "Last 3 months"], ["year", "This year"]];
+const PERIODS = [["all", "Since the app started"], ["term", "This term"], ["month", "This month"], ["3m", "Last 3 months"], ["year", "This year"]];
 const CRIT = [["plans", "Lesson plans & reports on time"], ["punct", "Punctuality & attendance"], ["safety", "Safety & pool supervision"], ["teach", "Teaching quality & drills"], ["parents", "Parent communication"]];
 const W = { lu: 30, rate: 30, speed: 20, sup: 20 };
 const MIN_GROUP = 15, MIN_SPEED = 5;
@@ -14,6 +14,7 @@ const fmtD = s => { const d = new Date(s); return `${d.getDate()} ${X().MON[d.ge
 
 function fromDate(){
   const n = new Date();
+  if (R.period === "term") { const t = X().S.term || {}; return t.start ? new Date(t.start + "T00:00:00") : new Date(n.getFullYear(), 0, 1); }
   if (R.period === "month") return new Date(n.getFullYear(), n.getMonth(), 1);
   if (R.period === "3m") return new Date(n.getFullYear(), n.getMonth() - 2, 1);
   if (R.period === "year") return new Date(n.getFullYear(), 0, 1);
@@ -25,7 +26,7 @@ async function load(force){
   const f = fromDate();
   let a, b, c; try { [a, b, c] = await Promise.all([
     V.sb.rpc("acad_coach_ranking", { p_from: f ? f.toISOString() : null, p_to: null }),
-    (() => { let q = V.sb.from("acad_coach_scores").select("*"); if (f) q = q.gte("month", monthKey(f)); return q; })(),
+    (() => { let q = V.sb.from("acad_coach_scores").select("*"); if (f) q = q.or(`term_end.gte.${monthKey(f)},term_end.is.null`); return q; })(),
     R.first ? Promise.resolve(null) : V.sb.from("acad_levelups").select("created_at").order("created_at", { ascending: true }).limit(1)
   ]); } catch (e) { a = { error: e }; b = { data: [] }; c = null; }
   R.loading = false;
@@ -102,23 +103,28 @@ function wire(el){
   const p = el.querySelector("#rkProg"); if (p) p.onchange = () => { R.prog = p.value; V.render(); };
   const q = el.querySelector("#rkPer"); if (q) q.onchange = () => { R.period = q.value; R.rows = null; load(true); V.render(); };
   el.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { R.sort = b.dataset.sort; V.render(); });
-  const s = el.querySelector("#rkScore"); if (s) s.onclick = () => scoreSheet(monthKey(new Date()));
+  const s = el.querySelector("#rkScore"); if (s) s.onclick = () => scoreSheet(null);
   const x = el.querySelector("#rkXls"); if (x) x.onclick = exportXls;
 }
 
-/* ---------- monthly supervisor score ---------- */
-async function scoreSheet(month){
-  const V = X(), esc = V.esc;
-  const { data, error } = await V.sb.from("acad_coach_scores").select("*").eq("month", month);
+/* ---------- supervisor score per term ---------- */
+function curTerm(){ const t = X().S.term || {}; return t.name ? { name: t.name, start: t.start || null, end: t.end || null } : { name: "Term " + new Date().getFullYear(), start: null, end: null, missing: true }; }
+async function scoreSheet(termName){
+  const V = X(), esc = V.esc, cur = curTerm();
+  const all = await V.sb.from("acad_coach_scores").select("term,term_start,term_end");
+  if (all.error) return V.toast(all.error.message);
+  const terms = {}; terms[cur.name] = cur; (all.data || []).forEach(r => { if (!terms[r.term]) terms[r.term] = { name: r.term, start: r.term_start, end: r.term_end }; });
+  const term = terms[termName || cur.name] || cur;
+  const { data, error } = await V.sb.from("acad_coach_scores").select("*").eq("term", term.name);
   if (error) return V.toast(error.message);
   const have = {}; (data || []).forEach(r => { have[r.coach_id] = r; });
   const ids = V.allCoachIds().filter(id => id !== "p-unassigned").sort((a, b) => V.coachName(a).localeCompare(V.coachName(b)));
-  const d = new Date(month + "T00:00:00"), label = `${X().MON[d.getMonth()]} ${d.getFullYear()}`;
-  const prev = monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1)), next = monthKey(new Date(d.getFullYear(), d.getMonth() + 1, 1));
+  const list = Object.values(terms).sort((a, b) => String(b.start || "").localeCompare(String(a.start || "")) || b.name.localeCompare(a.name));
   const stars = (cid, k, v) => `<div class="seg" role="group" aria-label="${esc(k)}">${[1, 2, 3, 4, 5].map(n => `<button data-c="${esc(cid)}" data-k="${k}" data-v="${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div>`;
-  V.openSheet(`${V.head("Supervisor scores", `Monthly 1–5 rating · ${label}`)}<div class="sh-body">
-    <div class="bar" style="margin:0"><button class="btn" id="scPrev">‹ Previous month</button><span class="sp" style="flex:1"></span><button class="btn" id="scNext" ${next > monthKey(new Date()) ? "disabled" : ""}>Next month ›</button></div>
-    <p class="note" style="margin:0">1 = needs improvement · 3 = meets standard · 5 = excellent. Only coaches you rate are saved.</p>
+  V.openSheet(`${V.head("Supervisor scores", `Rating per term · ${term.name}`)}<div class="sh-body">
+    ${list.length > 1 ? `<label class="f" style="margin:0">Term<select class="sel" id="scTerm" style="max-width:none">${list.map(t => `<option value="${esc(t.name)}" ${t.name === term.name ? "selected" : ""}>${esc(t.name)}${t.name === cur.name ? " (current)" : ""}</option>`).join("")}</select></label>` : ""}
+    ${cur.missing && term.name === cur.name ? `<div class="box" style="--c:#f0b400"><p class="note" style="margin:0">No term is set yet, so these scores are saved as “${esc(cur.name)}”. Set the term name and dates in Admin settings → Term.</p></div>` : ""}
+    <p class="note" style="margin:0">Rate each coach once per term. 1 = needs improvement · 3 = meets standard · 5 = excellent. Only coaches you rate are saved; you can come back and change scores any time during the term.</p>
     ${ids.map(cid => { const c = (have[cid] || {}).criteria || {}; return `<div class="box" data-coach="${esc(cid)}"><h3>${esc(V.coachName(cid))} ${have[cid] ? `<small>saved · ${(+have[cid].score).toFixed(1)}/5</small>` : ""}</h3>
       ${CRIT.map(([k, t]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0"><span style="font-size:13px">${t}</span>${stars(cid, k, c[k])}</div>`).join("")}
       <input class="inp" data-note="${esc(cid)}" placeholder="Note (optional)" value="${esc((have[cid] || {}).note || "")}"></div>`; }).join("")}
@@ -128,17 +134,16 @@ async function scoreSheet(month){
   lay.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { const c = b.dataset.c, k = b.dataset.k, v = +b.dataset.v;
     S[c][k] = S[c][k] === v ? undefined : v;
     b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.v === S[c][k]))); });
-  document.getElementById("scPrev").onclick = () => scoreSheet(prev);
-  document.getElementById("scNext").onclick = () => scoreSheet(next);
+  const ts = document.getElementById("scTerm"); if (ts) ts.onchange = () => scoreSheet(ts.value);
   document.getElementById("scSave").onclick = async ev => {
     const btn = ev.currentTarget, rows = [], partial = [];
     ids.forEach(cid => { const c = S[cid], vals = CRIT.map(([k]) => c[k]).filter(v => v), note = lay.querySelector(`[data-note="${CSS.escape(cid)}"]`).value.trim() || null;
       if (!vals.length) return; if (vals.length < CRIT.length) partial.push(V.coachName(cid));
       const crit = {}; CRIT.forEach(([k]) => { if (c[k]) crit[k] = c[k]; });
-      rows.push({ coach_id: cid, month, criteria: crit, score: +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2), note, scored_by: V.S.me.id, updated_at: new Date().toISOString() }); });
+      rows.push({ coach_id: cid, term: term.name, term_start: term.start || null, term_end: term.end || null, criteria: crit, score: +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2), note, scored_by: V.S.me.id, updated_at: new Date().toISOString() }); });
     if (!rows.length) return V.toast("Rate at least one coach first");
     btn.disabled = true; btn.textContent = "Saving…";
-    const { error } = await V.sb.from("acad_coach_scores").upsert(rows, { onConflict: "coach_id,month" });
+    const { error } = await V.sb.from("acad_coach_scores").upsert(rows, { onConflict: "coach_id,term" });
     if (error) { btn.disabled = false; btn.textContent = "Save scores"; return V.toast("Not saved – " + error.message); }
     V.closeSheet(); R.key = ""; load(true); V.toast(`Saved ${rows.length} coach score${rows.length > 1 ? "s" : ""}${partial.length ? " (some criteria left blank)" : ""} ✓`);
   };
@@ -158,8 +163,8 @@ function exportXls(){
     XLSX.utils.book_append_sheet(wb, ws, t.slice(0, 30)); });
   R.prog = save;
   if (R.scores && R.scores.length) {
-    const aoa = [["Month", "Coach", "Score /5", ...CRIT.map(c => c[1]), "Note"]];
-    R.scores.slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(s => aoa.push([s.month.slice(0, 7), V.coachName(s.coach_id), +s.score, ...CRIT.map(([k]) => (s.criteria || {})[k] || ""), s.note || ""]));
+    const aoa = [["Term", "Coach", "Score /5", ...CRIT.map(c => c[1]), "Note"]];
+    R.scores.slice().sort((a, b) => String(a.term_start || "").localeCompare(String(b.term_start || "")) || a.term.localeCompare(b.term)).forEach(s => aoa.push([s.term, V.coachName(s.coach_id), +s.score, ...CRIT.map(([k]) => (s.criteria || {})[k] || ""), s.note || ""]));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Supervisor scores");
   }
   XLSX.writeFile(wb, `Vortex coach ranking ${new Date().toISOString().slice(0, 10)}.xlsx`);
