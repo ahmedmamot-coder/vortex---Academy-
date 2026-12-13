@@ -23,12 +23,13 @@ async function load(force){
   const V = X(), key = R.period; if (!force && (R.loading || R.key === key)) return;
   R.loading = true; R.key = key;
   const f = fromDate();
-  const [a, b, c] = await Promise.all([
+  let a, b, c; try { [a, b, c] = await Promise.all([
     V.sb.rpc("acad_coach_ranking", { p_from: f ? f.toISOString() : null, p_to: null }),
     (() => { let q = V.sb.from("acad_coach_scores").select("*"); if (f) q = q.gte("month", monthKey(f)); return q; })(),
     R.first ? Promise.resolve(null) : V.sb.from("acad_levelups").select("created_at").order("created_at", { ascending: true }).limit(1)
-  ]);
+  ]); } catch (e) { a = { error: e }; b = { data: [] }; c = null; }
   R.loading = false;
+  if (!a) a = { error: { message: "no answer" } };
   if (a.error) { R.rows = []; V.toast("Couldn't load ranking – " + a.error.message); }
   else R.rows = a.data || [];
   R.scores = b.error ? [] : (b.data || []);

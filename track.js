@@ -188,7 +188,12 @@ function render(){
   }
   el.innerHTML = html;
   el.querySelectorAll("[data-tt]").forEach(b => b.onclick = () => { T.tab = b.dataset.tt; if (T.tab === "lu") T.lu = null; V.render(); });
-  if (T.tab === "rank" && window.VXR) VXR.render(document.getElementById("rankBox"));
+  if (T.tab === "rank") { const box = document.getElementById("rankBox");
+    if (window.VXR) { try { VXR.render(box); } catch (e) { box.innerHTML = `<div class="list"><div class="empty"><b>Coach ranking couldn't open</b>${esc(e.message || String(e))}</div></div>`; } }
+    else { box.innerHTML = `<div class="list"><div class="empty">Loading coach ranking…</div></div>`;
+      if (!T.rkLoading) { T.rkLoading = true; const sc = document.createElement("script"); sc.src = "/ranking.js?v=" + Date.now();
+        sc.onload = () => V.render(); sc.onerror = () => { box.innerHTML = `<div class="list"><div class="empty"><b>Coach ranking couldn't load</b>Check your connection and refresh the page.</div></div>`; T.rkLoading = false; };
+        document.head.appendChild(sc); } } }
   el.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { V.S.coachSel = b.dataset.open; V.S.view = "swimmers"; V.S.allLv = true; V.render(); window.scrollTo(0, 0); });
   el.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const s = T.subs[V.S.week][b.dataset.rev];
     const { error } = await V.sb.from("acad_submissions").update({ reviewed_at: new Date().toISOString(), reviewed_by: V.S.me.id }).eq("id", s.id);
