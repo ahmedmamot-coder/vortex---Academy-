@@ -1,7 +1,7 @@
 /* Coach ranking (management): approved level-ups per coach, level-up rate, average time per level, monthly supervisor score. Uses window.VX. */
 (() => {
 const X = () => window.VX;
-const R = { prog: "all", period: "all", rows: null, loading: false, key: "", scores: null, first: null, sort: "index" };
+const R = { prog: "all", period: "all", rows: null, loading: false, key: "", scores: null, first: null, sort: "lu" };
 const PROGS = [["all", "All programs"], ["kids", "Kids"], ["ladies", "Ladies"], ["men", "Male adults"]];
 const PERIODS = [["all", "Since the app started"], ["month", "This month"], ["3m", "Last 3 months"], ["year", "This year"]];
 const CRIT = [["plans", "Lesson plans & reports on time"], ["punct", "Punctuality & attendance"], ["safety", "Safety & pool supervision"], ["teach", "Teaching quality & drills"], ["parents", "Parent communication"]];
@@ -40,9 +40,10 @@ async function load(force){
 /* combine rows per coach for the selected program and compute the index */
 function table(){
   const V = X(), by = {};
+  const live = {}; (R.rows || []).forEach(r => { if (r.approved || r.declined || r.pending) live[r.program] = true; });
   (R.rows || []).filter(r => r.coach_id !== "p-unassigned" && (R.prog === "all" || r.program === R.prog)).forEach(r => {
     const o = by[r.coach_id] = by[r.coach_id] || { id: r.coach_id, a: 0, d: 0, p: 0, sw: 0, dayW: 0, dayN: 0, lv: {} };
-    o.a += r.approved; o.d += r.declined; o.p += r.pending; o.sw += r.swimmers;
+    o.a += r.approved; o.d += r.declined; o.p += r.pending; if (R.prog !== "all" || live[r.program]) o.sw += r.swimmers;
     if (r.avg_days != null && r.approved) { o.dayW += +r.avg_days * r.approved; o.dayN += r.approved; }
     Object.entries(r.by_level || {}).forEach(([k, n]) => { o.lv[k] = (o.lv[k] || 0) + n; });
   });
@@ -66,7 +67,7 @@ function table(){
     o.index = w && o.a ? Math.round(parts.reduce((s, p) => s + p[0] * p[1], 0) / w * 100) : 0;
   });
   const key = { index: o => -o.index, lu: o => -o.a, rate: o => -o.rate, speed: o => o.weeks == null ? 1e9 : o.weeks, sup: o => o.sup == null ? 9 : -o.sup };
-  list.sort((x, y) => key[R.sort](x) - key[R.sort](y) || y.a - x.a || x.name.localeCompare(y.name));
+  list.sort((x, y) => key[R.sort](x) - key[R.sort](y) || y.a - x.a || y.index - x.index || x.name.localeCompare(y.name));
   return list;
 }
 
@@ -83,16 +84,16 @@ function render(el){
   if (!L.length || !tot) html += `<div class="list"><div class="empty"><b>No approved level-ups ${R.prog === "all" ? "" : "for this program "}in this period</b>Level-ups count here once a supervisor or admin approves the coach's form.</div></div>`;
   if (L.length) {
     const th = (k, t) => `<th><button class="lnk" data-sort="${k}" style="border:0;background:none;font:inherit;color:${R.sort === k ? "var(--ink)" : "inherit"};cursor:pointer">${t}${R.sort === k ? " ▾" : ""}</button></th>`;
-    html += `<div class="ov"><table><thead><tr><th>#</th><th style="text-align:left">Coach</th>${th("index", "Score /100")}${th("lu", "Level-ups")}<th>Swimmers</th>${th("rate", "Level-up rate")}${th("speed", "Avg weeks / level")}<th>Pass rate</th>${th("sup", "Supervisor /5")}<th style="text-align:left">Levels passed</th></tr></thead><tbody>
+    html += `<div class="ov"><table><thead><tr><th>#</th><th style="text-align:left">Coach</th>${th("lu", "Approved level-ups")}${th("index", "Score /100")}<th>Swimmers</th>${th("rate", "Level-up rate")}${th("speed", "Avg weeks / level")}<th>Pass rate</th>${th("sup", "Supervisor /5")}<th style="text-align:left">Levels passed</th></tr></thead><tbody>
       ${L.map((o, i) => { const lv = Object.entries(o.lv).sort((a, b) => (+a[0] || 99) - (+b[0] || 99)).map(([k, n]) => `${esc(lvShort(+k))} ×${n}`).join(" · ");
-        const medal = R.sort === "index" && o.a ? ["🥇", "🥈", "🥉"][i] || i + 1 : i + 1;
+        const medal = (R.sort === "index" || R.sort === "lu") && o.a ? ["🥇", "🥈", "🥉"][i] || i + 1 : i + 1;
         return `<tr><td>${medal}</td><td style="text-align:left"><b>${esc(o.name)}</b>${o.p ? `<br><small class="note">${o.p} waiting</small>` : ""}</td>
-        <td><span class="c ${o.index >= 70 ? "f" : o.index >= 40 ? "p" : "z"}">${o.a ? o.index : "–"}</span></td><td><b>${o.a}</b></td><td>${o.sw}</td>
+        <td><b>${o.a}</b></td><td><span class="c ${o.index >= 70 ? "f" : o.index >= 40 ? "p" : "z"}">${o.a ? o.index : "–"}</span></td><td>${o.sw}</td>
         <td>${Math.round(o.rate * 100)}%</td><td>${o.weeks != null ? o.weeks.toFixed(1) : "–"}${o.a && o.a < MIN_SPEED ? "<sup>*</sup>" : ""}</td><td>${o.pass != null ? Math.round(o.pass * 100) + "%" : "–"}</td>
         <td>${o.sup != null ? o.sup.toFixed(1) : "–"}</td><td style="text-align:left;font-size:12px">${lv || "–"}</td></tr>`; }).join("")}
       </tbody></table></div>
-      <p class="note">Counting approved level-ups${R.period === "all" && R.first ? ` since ${esc(fmtD(R.first))} (first form in the app)` : ""}. Score = level-ups ${W.lu}% + level-up rate ${W.lu}% + speed ${W.speed}% + supervisor score ${W.sup}%, each compared with the best coach; parts with no data are left out.
-      Level-up rate = level-ups ÷ active swimmers (groups under ${MIN_GROUP} count as ${MIN_GROUP}). Weeks per level are measured from the swimmer's previous level change or start date. * fewer than ${MIN_SPEED} level-ups, not used for speed. Pass rate = approved ÷ (approved + declined).</p>`;
+      <p class="note">Ranked by approved level-ups (ties go to the higher score). Tap a column title to rank by score, rate, speed or supervisor score instead. Counting approved level-ups${R.period === "all" && R.first ? ` since ${esc(fmtD(R.first))} (first form in the app)` : ""}. Score = level-ups ${W.lu}% + level-up rate ${W.lu}% + speed ${W.speed}% + supervisor score ${W.sup}%, each compared with the best coach; parts with no data are left out.
+      Level-up rate = level-ups ÷ active swimmers (groups under ${MIN_GROUP} count as ${MIN_GROUP}; in All programs, only programs that already use level-up forms are counted). Weeks per level are measured from the swimmer's previous level change or start date. * fewer than ${MIN_SPEED} level-ups, not used for speed. Pass rate = approved ÷ (approved + declined).</p>`;
   }
   el.innerHTML = html; wire(el);
 }
