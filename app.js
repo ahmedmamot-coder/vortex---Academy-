@@ -21,15 +21,23 @@ const fmtTime = t => { const m = String(t||"").trim().match(/^0?(\d{1,2})[.:](\d
 const timeVal = t => { const m = String(t||"").trim().match(/^(\d{1,2})[.:](\d{2})\s*(am|pm)?$/i); if (!m) return 9999; let h = +m[1] % 12; if (m[3] && m[3].toLowerCase() === "pm") h += 12; return h*60 + +m[2]; };
 const groupOf = k => (k.sessions && k.sessions.length) ? k.sessions.map(x => `${x.day} ${fmtTime(x.time)}`).join(", ") : (k.group || "");
 const sessCount = k => (k.sessions || []).length;
-function termWeekOf(wk){ const t = S.term; if (!t || !t.start) return ""; const a = sundayOf(fromIso(t.start)), w = fromIso(wk);
-  const n = Math.round((w - a) / 864e5 / 7) + 1; if (n < 1) return ""; if (t.end && w > fromIso(t.end)) return ""; return String(n); }
+/* ---------- terms and camps ---------- */
+/* A week belongs to a camp (kids' holiday weeks) or to a term. Camp bookings replace the term schedule only in the camp's own weeks. */
+const campOf = wk => S.campList.find(c => c.program === S.program && c.weeks.includes(wk)) || null;
+const currentCamp = () => { const l = S.campList.filter(c => c.program === S.program).sort((a, b) => a.start.localeCompare(b.start)), t = iso(new Date()); return l.find(c => c.end >= t) || null; };
+function periodOfWeek(wk){ const c = campOf(wk); if (c) return { ...c, camp: true };
+  const w = fromIso(wk); return S.terms.filter(t => t.start && w >= sundayOf(fromIso(t.start)) && (!t.end || w <= fromIso(t.end))).pop() || null; }
+function periodOn(ds){ const p = periodOfWeek(iso(sundayOf(fromIso(ds)))); return p && ds >= p.start && (!p.end || ds <= p.end) && (!p.camp || p.days.includes(DAYS[fromIso(ds).getDay()])) ? p : null; }
+function termWeekOf(wk){ const p = periodOfWeek(wk); return p ? String(Math.round((fromIso(wk) - sundayOf(fromIso(p.start))) / 6048e5) + 1) : ""; }
+function setTerms(){ const t = iso(new Date()), n = S.nextTerm; S.terms = [S.baseTerm, n].filter(x => x && x.start);
+  S.term = n && n.start && n.start <= t ? n : S.baseTerm; }
 const todayLabel = () => { const d = new Date(); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
 
 /* ---------- state ---------- */
 const S = {
   week: iso(sundayOf(new Date())), level: ls.get("vx_level", 1), view: "swimmers", coachSel: ls.get("vx_cf", "all"),
   me: { id:null, mgmt:false, admin:false, coachId:null, name:"", email:"", role:"" }, programs: {},
-  coaches: {}, staff: {}, kids: {}, reports: {}, notes: {}, names: {}, ready: false, blocked: false, term: null, allKids: {}, program: ls.get("vx_prog", "kids"), day: ls.get("vx_day", "all"), q: "", allLv: ls.get("vx_all", false)
+  coaches: {}, staff: {}, kids: {}, reports: {}, notes: {}, names: {}, ready: false, blocked: false, term: null, baseTerm: null, nextTerm: null, terms: [], campList: [], camps: {}, scoped: "", allKids: {}, program: ls.get("vx_prog", "kids"), day: ls.get("vx_day", "all"), q: "", allLv: ls.get("vx_all", false)
 };
 if (!PROGS[S.program]) S.program = "kids"; CUR_PROG = S.program;
 const mgmt = () => S.me.mgmt;
@@ -48,7 +56,19 @@ const sessionIsMine = (k, x, cid) => { const ids = sessCoachIds(x); return ids.l
 const allCoachIds = () => Object.keys(S.coaches).filter(id => !S.coaches[id].linkedTo);
 /* ---------- programs ---------- */
 const kidProg = k => k.program || "kids";
-function scopeKids(){ S.kids = {}; for (const key in S.allKids) if (kidProg(S.allKids[key]) === S.program) S.kids[key] = S.allKids[key]; }
+const termKids = () => Object.values(S.allKids).filter(k => kidProg(k) === S.program);
+function kidsForWeek(wk){
+  const out = {}, camp = campOf(wk), bk = {}; Object.values(S.camps).forEach(m => Object.assign(bk, m));
+  termKids().forEach(k => {
+    if (!camp) { if (mgmt() || !bk[k.id] || teaches(k, S.me.coachId)) out[`${k.cid}/${k.id}`] = k; return; } // a camp coach only sees the swimmer in the camp weeks
+    const b = (S.camps[camp.id] || {})[k.id], ses = b ? (b.sessions || []).filter(x => x.week === wk) : []; if (!ses.length) return;
+    const n = {}; ses.forEach(x => sessCoachIds(x).forEach(c => { n[c] = (n[c] || 0) + 1; })); const cid = Object.keys(n).sort((a, c) => n[c] - n[a])[0] || k.cid;
+    const c = { ...k, cid, baseCid: k.cid, sessions: ses, active: true, paid: b.paid ?? null, camp: b };
+    if (mgmt() || teaches(c, S.me.coachId)) out[`${cid}/${k.id}`] = c; });
+  return out;
+}
+const scopeKey = () => S.program + "|" + (campOf(S.week) ? S.week : "term");
+function scopeKids(){ S.kids = kidsForWeek(S.week); S.scoped = scopeKey(); }
 function setProgram(p){
   if (!PROGS[p]) p = "kids"; S.program = p; CUR_PROG = p; ls.set("vx_prog", p); scopeKids();
   const pl = progLevels(); if (!pl.includes(S.level)) { S.level = pl[0]; ls.set("vx_level", S.level); }
@@ -132,7 +152,7 @@ async function write(path, data, partial){
   }
   if (p[0] === "contacts") { const { error } = await sb.from("acad_contacts").upsert({ swimmer_id: p[1], phones: data.phones || [], email: data.email || null }); if (error) fail(error); return; }
   if (p[0] === "settings") { const { error } = await sb.from("acad_settings").upsert({ key: p[1], value: data }); if (error) fail(error);
-    if (p[1] === "term") S.term = data; if (p[1] === "programs") { S.programs = data; applyPrograms(data); } return render(); }
+    if (p[1] === "term") { S.baseTerm = data; setTerms(); } if (p[1] === "next_term") { S.nextTerm = data; setTerms(); } if (p[1] === "programs") { S.programs = data; applyPrograms(data); } return render(); }
   if (p[0] === "staff") { const role = String(data.title || "coach").toLowerCase(); const { error } = await sb.from("acad_staff").update({ role }).eq("user_id", p[1]); if (error) fail(error);
     if (S.staff[p[1]]) S.staff[p[1]].title = data.title; return render(); }
   throw new Error("Unknown path " + path);
@@ -170,14 +190,16 @@ const reportOf = kid => S.reports[`${kid.cid}/${S.week}__${kid.id}`] || Object.e
 
 /* ---------- loading ---------- */
 async function loadBase(){
-  const [c, k, st, se] = await Promise.all([
+  const [c, k, st, se, cb] = await Promise.all([
     sb.from("acad_coaches").select("*"), allRows(() => sb.from("acad_swimmers").select("*")),
-    sb.from("acad_staff").select("*"), sb.from("acad_settings").select("*") ]);
-  const err = c.error || k.error || st.error || se.error; if (err) { setStatus(err); throw err; }
+    sb.from("acad_staff").select("*"), sb.from("acad_settings").select("*"), allRows(() => sb.from("acad_camp_bookings").select("*")) ]);
+  const err = c.error || k.error || st.error || se.error || cb.error; if (err) { setStatus(err); throw err; }
   S.coaches = {}; c.data.forEach(r => { S.coaches[r.id] = { displayName: r.display_name, userId: r.user_id, placeholder: !r.user_id, partTime: !!r.part_time, classMinutes: r.class_minutes || 40, programs: r.programs || ["kids"] }; }); buildCoachNames();
+  se.data.forEach(r => { if (r.key === "term") S.baseTerm = r.value; if (r.key === "next_term") S.nextTerm = r.value; if (r.key === "camps") S.campList = r.value || []; }); setTerms();
+  S.camps = {}; cb.data.forEach(b => { (S.camps[b.camp_id] = S.camps[b.camp_id] || {})[b.swimmer_id] = b; });
   S.allKids = {}; k.data.forEach(r => { const kd = toKid(r); S.allKids[`${kd.cid}/${kd.id}`] = kd; }); scopeKids();
   S.staff = {}; st.data.forEach(r => { S.staff[r.user_id] = { title: r.role[0].toUpperCase() + r.role.slice(1), name: r.display_name, email: r.email, active: r.active, managed: r.managed }; });
-  se.data.forEach(r => { if (r.key === "term") S.term = r.value; if (r.key === "programs") { S.programs = r.value; applyPrograms(r.value); } });
+  se.data.forEach(r => { if (r.key === "programs") { S.programs = r.value; applyPrograms(r.value); } });
   if (S.me.mgmt) { const ph = await allRows(() => sb.from("acad_contacts").select("swimmer_id,phones"), "swimmer_id"); S.phones = {}; (ph.data || []).forEach(r => { S.phones[r.swimmer_id] = (r.phones || []).map(p => String(p).replace(/\D/g, "")); }); }
   S.ready = true;
 }
@@ -213,7 +235,7 @@ const getReport = kid => reportOf(kid) ? JSON.parse(JSON.stringify(reportOf(kid)
 /* ---------- render ---------- */
 function renderTop(){
   const tw = termWeekOf(S.week);
-  $("#wLabel").innerHTML = `${weekLabel(S.week)}<em>${tw ? `${esc(S.term.name || "Term")} · Week ${tw}` : S.week === iso(sundayOf(new Date())) ? "This week" : "Week starting Sunday"}</em>`;
+  $("#wLabel").innerHTML = `${weekLabel(S.week)}<em>${tw ? `${esc(periodOfWeek(S.week).name || "Term")} · Week ${tw}` : S.week === iso(sundayOf(new Date())) ? "This week" : "Week starting Sunday"}</em>`;
   const nm = S.me.name || "";
   $("#meName").textContent = nm || "Set your name";
   $("#meInit").textContent = nm ? nm.replace(/^coach\s+/i,"").trim().charAt(0).toUpperCase() : "?";
@@ -269,13 +291,13 @@ function renderList(){
   const L = LEVELS[S.level-1], showCoach = mgmt() && S.coachSel === "all";
   const searching = S.q.trim().length > 0;
   const ks = searching ? Object.values(S.kids).filter(searchHit).sort((a,b) => a.name.localeCompare(b.name)) : S.allLv ? allLevelKids() : kidsInLevel(S.level);
-  const elsewhere = searching ? Object.entries(S.allKids).filter(([, k]) => kidProg(k) !== S.program && searchHit(k)).sort((a,b) => a[1].name.localeCompare(b[1].name)) : [];
+  const elsewhere = searching ? Object.entries(S.allKids).filter(([, k]) => (kidProg(k) !== S.program || (campOf(S.week) && !Object.values(S.kids).some(x => x.id === k.id))) && searchHit(k)).sort((a,b) => a[1].name.localeCompare(b[1].name)) : [];
   const all = S.allLv ? allLevelKids(true) : kidsInLevel(S.level, true), done = all.filter(isDone).length;
   $("#lvTitle").textContent = searching ? `Search: ${S.q}` : S.allLv ? "All levels" : `${L.short} · ${L.name}`;
-  $("#lvSub").textContent = searching ? `${ks.length} swimmer${ks.length===1?"":"s"} found in ${PROGS[S.program].name} (all levels and coaches)${elsewhere.length ? ` · ${elsewhere.length} in other programs` : ""}` : all.length ? `${done} of ${all.length} reports done this week` : L.goal;
+  $("#lvSub").textContent = searching ? `${ks.length} swimmer${ks.length===1?"":"s"} found in ${PROGS[S.program].name} (all levels and coaches)${elsewhere.length ? ` · ${elsewhere.length} ${campOf(S.week) ? "not in the camp or in other programs" : "in other programs"}` : ""}` : all.length ? `${done} of ${all.length} reports done this week` : L.goal;
   $("#progBar").style.width = !searching && all.length ? (done/all.length*100)+"%" : "0";
   if (!S.ready) { $("#list").innerHTML = `<div class="empty">Loading swimmers…</div>`; return; }
-  const otherHtml = elsewhere.length ? `<div class="slot"><b>Found in other programs</b><span>Tap to switch program and open</span></div>` +
+  const otherHtml = elsewhere.length ? `<div class="slot"><b>${campOf(S.week) ? "Not in the camp this week" : "Found in other programs"}</b><span>${campOf(S.week) ? "Tap to open the profile" : "Tap to switch program and open"}</span></div>` +
     elsewhere.map(([key, k], i) => rowHtml(k, i, [`<b style="color:${PROGS[kidProg(k)].color}">${esc(PROGS[kidProg(k)].name)}</b>`, esc(coachName(k.cid)), esc(LEVELS[k.level-1].short), esc(groupOf(k))].filter(Boolean).join(" · ")).replace('class="row"', `class="row" data-prog="${kidProg(k)}"`)).join("") : "";
   if (!ks.length && otherHtml) { $("#list").innerHTML = `<div class="empty" style="padding:14px"><b>Not in ${esc(PROGS[S.program].name)}</b></div>` + otherHtml; return; }
   if (!ks.length) { $("#list").innerHTML = `<div class="empty"><b>${searching ? "No swimmer by that name" : S.day !== "all" ? `No ${S.allLv ? "" : L.short + " "}swimmers on ${S.day}` : "No swimmers in this level yet"}</b>${searching || S.day !== "all" ? "" : mgmt() && S.coachSel==="all" ? "Import the term sheet in Admin settings, or add swimmers." : "Add your group once – they'll be here every week."}</div>`; return; }
@@ -314,7 +336,7 @@ function renderOverview(){
     </tbody></table></div>`;
 }
 let rq = 0;
-function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else renderList(); }); }
+function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; if (S.scoped !== scopeKey()) scopeKids(); renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else renderList(); }); }
 
 /* ---------- sheets ---------- */
 let closeHook = null;
@@ -518,13 +540,20 @@ async function adminSheet(tab){
         <div class="person"><img src="${src}" alt="" style="width:46px;height:46px;border-radius:10px;object-fit:cover;background:#fff">
           <div class="who"><b>${esc(label)}</b><span>${has ? "Uploaded" : "Not uploaded yet – a drawn placeholder is used"}</span></div>
           <label class="btn">Choose file<input type="file" accept="image/png,image/jpeg,image/webp" data-up="${f}" hidden></label></div>`).join("")}</div>`;
-  if (tab === "term") { const t = S.term || {}; body = `
-    <div class="box"><h3>Current term</h3>
+  if (tab === "term") { const t = S.baseTerm || {}, nt = S.nextTerm || {}; body = `
+    <div class="box"><h3>Term</h3>
       <label class="f">Name<input class="inp" id="tName" value="${esc(t.name || "")}" placeholder="Term 1 2026"></label>
       <div class="grid4" style="margin-top:10px"><label class="f">Starts<input class="inp" type="date" id="tStart" value="${esc(t.start || "")}"></label>
       <label class="f">Ends<input class="inp" type="date" id="tEnd" value="${esc(t.end || "")}"></label></div>
       <p class="note">Week numbers on reports count from the week the term starts.</p>
-      <button class="btn primary" id="tSave" style="margin-top:6px">Save term</button></div>`; }
+      <button class="btn primary" id="tSave" style="margin-top:6px">Save term</button></div>
+    <div class="box" style="--c:var(--sky)"><h3>Following term</h3>
+      <label class="f">Name<input class="inp" id="nName" value="${esc(nt.name || "")}" placeholder="Term 2"></label>
+      <div class="grid4" style="margin-top:10px"><label class="f">Starts<input class="inp" type="date" id="nStart" value="${esc(nt.start || "")}"></label>
+      <label class="f">Ends<input class="inp" type="date" id="nEnd" value="${esc(nt.end || "")}"></label></div>
+      <p class="note">The app moves to this term by itself on its start date.</p>
+      <button class="btn primary" id="nSave" style="margin-top:6px">Save following term</button></div>
+    ${S.campList.map(c => `<div class="box" style="--c:var(--mint)"><h3>${esc(c.name)} <small>${esc(PROGS[c.program].name)}</small></h3><p class="note" style="margin:0">${esc(c.start)} to ${esc(c.end)} · ${esc(c.days.join(", "))} · ${Object.values(S.camps[c.id] || {}).filter(b => (b.sessions || []).length).length} swimmers booked. Upload the camp workbook in Excel sync, or book a swimmer from their profile.</p></div>`).join("")}`; }
   openSheet(`${head(ad ? "Admin settings" : "Team", ad ? "Logins, roles, import, levels and term" : "Who's who")}<div class="sh-body">${tabs}${body}</div>`);
   const sh = $("#layer .sheet");
   sh.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => adminSheet(b.dataset.tab));
@@ -582,6 +611,7 @@ async function adminSheet(tab){
     toast("Uploading…"); const { error } = await sb.storage.from("acad-assets").upload(i.dataset.up, f, { upsert: true, contentType: f.type, cacheControl: "60" });
     if (error) return toast(error.message); await loadAssets(); render(); toast("Uploaded"); adminSheet("branding"); });
   if (tab === "term") $("#tSave").onclick = async () => { await put("settings/term", { name: $("#tName").value.trim(), start: $("#tStart").value, end: $("#tEnd").value, updatedAt: Date.now() }); toast("Term saved"); };
+  if (tab === "term") $("#nSave").onclick = async () => { await put("settings/next_term", { name: $("#nName").value.trim(), start: $("#nStart").value, end: $("#nEnd").value }); toast("Following term saved"); };
   if (tab === "import") {
     $("#tpl").onclick = () => {
       if (!window.XLSX) return toast("The Excel tool didn't load – reload the page");
@@ -654,7 +684,7 @@ function openKid(key){
   let dirty = false, timer = null;
   const flush = async () => { clearTimeout(timer); if (!dirty) return; dirty = false; r.updatedAt = Date.now(); r.updatedBy = S.me.id;
     await put(P.report(cid, id), r);
-    await patch(P.kid(cid, id), { last: { level: lvl, skills: r.skills, assess: r.assess, traits: r.traits } }); };
+    if (mgmt() || (kid.baseCid || cid) === S.me.coachId) await patch(P.kid(cid, id), { last: { level: lvl, skills: r.skills, assess: r.assess, traits: r.traits } }); };
   const touch = () => { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 700); };
   closeHook = flush;
   const stageRow = (s,i) => `<div class="sk"><p>${esc(s)}</p><div class="stage" role="group" aria-label="${esc(s)}">${STAGES.map((st,j)=>`<button data-sk="${i}" data-v="${j+1}" aria-pressed="${r.skills[i]===j+1}">${st}</button>`).join("")}</div></div>`;
@@ -673,10 +703,10 @@ function openKid(key){
         <label class="f">Name<input class="inp" data-kf="name" value="${esc(kid.name)}"></label>
         <label class="f">Date of birth${kid.dob ? ` · age ${esc(ageOf(kid))}` : ""}<input class="inp" type="date" data-kf="dob" value="${esc(kid.dob||"")}"></label>
         ${(kid.sessions||[]).length ? "" : `<label class="f">Group / days<input class="inp" data-kf="group" value="${esc(kid.group||"")}"></label>`}
-        ${mgmt() ? `<label class="f">Coach<select class="inp" id="mvCoach">${coachIds.map(c=>`<option value="${esc(c)}" ${c===cid?"selected":""}>${esc(coachName(c))}</option>`).join("")}</select></label>` : ""}
+        ${mgmt() && !kid.camp ? `<label class="f">Coach<select class="inp" id="mvCoach">${coachIds.map(c=>`<option value="${esc(c)}" ${c===cid?"selected":""}>${esc(coachName(c))}</option>`).join("")}</select></label>` : ""}
       </div>
       ${(kid.sessions||[]).length ? `<div class="schedlist">${kid.sessions.map(x => `<span><b>${esc(x.day)} ${esc(fmtTime(x.time))}</b>${[x.coach, x.lane && "Lane " + x.lane].filter(Boolean).map(esc).join(" · ")}</span>`).join("")}</div>` : ""}
-      <button class="btn ghost" id="rmKid" style="margin-top:8px;color:#C0392B;padding-left:0">Remove from academy list</button>
+      ${kid.camp ? "" : `<button class="btn ghost" id="rmKid" style="margin-top:8px;color:#C0392B;padding-left:0">Remove from academy list</button>`}
     </details>
     <div class="box" style="--c:var(--royal)"><h3>Attendance</h3>
       <div class="days">${DAYS.map((d,i)=>`<button class="day ${(kid.sessions||[]).some(x=>x.day===d)?"sched":""}" data-day="${i}" aria-pressed="${!!r.att[i]}">${d}</button>`).join("")}</div>
@@ -739,7 +769,7 @@ function openKid(key){
     if (!confirm(`Move ${kid.name} to ${coachName(to)}? Past reports stay with ${coachName(cid)}.`)) { e.target.value = cid; return; }
     await moveKid(id, cid, to);
     closeHook = null; closeSheet(); toast(`${kid.name} moved to ${coachName(to)}`); });
-  $("#rmKid").onclick = async () => { if (!confirm(`Remove ${kid.name} from the academy list? Past reports are kept.`)) return; await patch(P.kid(cid, id), { active:false }); closeHook = null; closeSheet(); toast(`${kid.name} removed`); };
+  if ($("#rmKid")) $("#rmKid").onclick = async () => { if (!confirm(`Remove ${kid.name} from the academy list? Past reports are kept.`)) return; await patch(P.kid(cid, id), { active:false }); closeHook = null; closeSheet(); toast(`${kid.name} removed`); };
   $("#pdfOne").onclick = async () => { await flush(); downloadPdfs([{ kid, r }], "single"); };
   $("#revBtn") && ($("#revBtn").onclick = async () => { if (r.reviewedAt) { r.reviewedAt = null; r.reviewedBy = null; } else { r.reviewedAt = Date.now(); r.reviewedBy = S.me.id; r.done = true; }
     dirty = true; await flush(); closeHook = null; closeSheet(); toast(r.reviewedAt ? "Marked reviewed" : "Review removed"); });
@@ -831,7 +861,7 @@ $("#groups").addEventListener("click", e => { const b = e.target.closest("[data-
 $("#filters").addEventListener("click", e => { const b = e.target.closest("[data-day-f]"); if (!b) return; S.day = b.dataset.dayF; ls.set("vx_day", S.day); render(); });
 $("#filters").addEventListener("input", e => { if (e.target.id !== "q") return; S.q = e.target.value; render(); });
 $("#levels").addEventListener("click", e => { const b = e.target.closest(".lv"); if (!b) return; if (b.dataset.l === "all") S.allLv = true; else { S.allLv = false; S.level = +b.dataset.l; } ls.set("vx_all", S.allLv); S.view = "swimmers"; ls.set("vx_level", S.level); render(); });
-$("#list").addEventListener("click", e => { const b = e.target.closest(".row"); if (!b) return; if (b.dataset.prog && b.dataset.prog !== S.program) { const q = S.q; setProgram(b.dataset.prog); S.q = q; render(); } openKid(b.dataset.k); });
+$("#list").addEventListener("click", e => { const b = e.target.closest(".row"); if (!b) return; if (b.dataset.prog && b.dataset.prog !== S.program) { const q = S.q; setProgram(b.dataset.prog); S.q = q; scopeKids(); render(); } if (!S.kids[b.dataset.k] && S.allKids[b.dataset.k] && window.VXP) return VXP.open(b.dataset.k); openKid(b.dataset.k); });
 $("#vOverview").addEventListener("click", e => { const tr = e.target.closest("tr[data-c]"); if (!tr) return; S.coachSel = tr.dataset.c; ls.set("vx_cf", S.coachSel); S.view = "swimmers"; render(); });
 $("#mgBar").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (!b) return; S.view = b.dataset.view; render(); });
 $("#coachSel").onchange = e => { S.coachSel = e.target.value; ls.set("vx_cf", S.coachSel); render(); };
@@ -839,11 +869,11 @@ $("#wPrev").onclick = () => changeWeek(-1); $("#wNext").onclick = () => changeWe
 $("#meBtn").onclick = askName; $("#progBtn") && ($("#progBtn").onclick = () => pickProgram(true)); $("#teamBtn").onclick = () => adminSheet("people");
 $("#addBtn").onclick = addKids; $("#deckBtn") && ($("#deckBtn").onclick = () => { S.view = "deck"; render(); window.scrollTo(0, 0); }); $("#calBtn") && ($("#calBtn").onclick = () => { S.view = "calendar"; render(); window.scrollTo(0, 0); }); $("#notesBtn").onclick = groupNotes; $("#attBtn").onclick = attendance; $("#dlAllBtn").onclick = downloadAll;
 
-window.VX = { teaches, kidCoaches, sessionIsMine, allRows, setProgram, pickProgram, allCoachIds, myProgs, S, sb, esc, openSheet, closeSheet, head, toast, mgmt, coachName, ageOf, fmtTime, timeVal, fromIso, iso, sundayOf, weekLabel, MON, DAYS, norm, visibleCoachIds, toRep, downloadPdfs, deliver, render, groupOf, loadBase, reportOf,
+window.VX = { campOf, currentCamp, periodOfWeek, periodOn, kidsForWeek, termKids, teaches, kidCoaches, sessionIsMine, allRows, setProgram, pickProgram, allCoachIds, myProgs, S, sb, esc, openSheet, closeSheet, head, toast, mgmt, coachName, ageOf, fmtTime, timeVal, fromIso, iso, sundayOf, weekLabel, MON, DAYS, norm, visibleCoachIds, toRep, downloadPdfs, deliver, render, groupOf, loadBase, reportOf,
   saveAtt: async (kid, i, v) => { const r = getReport(kid); r.abs = Array.isArray(r.abs) ? r.abs : [0,0,0,0,0,0,0]; r.att[i] = v === "P" || v === true ? 1 : 0; r.abs[i] = v === "A" ? 1 : 0; if (!r.attTotal && sessCount(kid)) r.attTotal = String(sessCount(kid)); r.updatedAt = Date.now(); r.updatedBy = S.me.id; await put(P.report(kid.cid, kid.id), r); },
   goWeek: ws => { S.week = iso(sundayOf(fromIso(ws))); S.reports = {}; S.notes = {}; S.view = "swimmers"; render(); return loadWeek(); },
   openReport: async (sid, week) => { const e = Object.entries(S.allKids).find(([, k]) => k.id === sid); if (!e) return toast("This swimmer is no longer in the active list");
-    if (kidProg(e[1]) !== S.program) setProgram(kidProg(e[1])); S.week = iso(sundayOf(fromIso(week || S.week))); S.reports = {}; S.notes = {}; S.view = "swimmers"; render(); await loadWeek(); openKid(e[0]); },
+    if (kidProg(e[1]) !== S.program) setProgram(kidProg(e[1])); S.week = iso(sundayOf(fromIso(week || S.week))); S.reports = {}; S.notes = {}; S.view = "swimmers"; scopeKids(); render(); await loadWeek(); const o = Object.keys(S.kids).find(x => x.endsWith("/" + sid)); if (o) openKid(o); else if (window.VXP) VXP.open(e[0]); },
   goDay: ds => { const d = fromIso(ds); S.week = iso(sundayOf(d)); S.reports = {}; S.notes = {}; S.day = DAYS[d.getDay()]; ls.set("vx_day", S.day); S.view = "swimmers"; render(); loadWeek(); window.scrollTo(0, 0); } };
 
 /* ---------- account, login, boot ---------- */

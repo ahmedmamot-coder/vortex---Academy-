@@ -30,7 +30,7 @@ async function build(mode, day, list){
     try { doc.addImage("data:image/png;base64," + ASSETS.logo, "PNG", M + 4, 15, 32, 32); } catch (e) {}
     font("bold", 7.5, MINT); txt("VORTEX SWIMMING ACADEMY", M + 52, 25);
     font("bold", 18, "#FFFFFF"); txt(`${title} · ${DAYN[day]}`, M + 52, 45);
-    font("normal", 8, SOFT); txt(`${V.S.term && V.S.term.name ? V.S.term.name + " · " : ""}${PROGS[V.S.program].name} · ${total} swimmers · 40-min classes · ${({ kids: "max 4 per class (Nitro Needlefish 8)", ladies: "swim levels max 6 · Aqua open group", men: "swim levels max 6 · Group PT 4" })[V.S.program] || ""}`, W - M, 27, { align: "right" });
+    font("normal", 8, SOFT); txt(`${(V.periodOfWeek(V.S.week) || {}).name ? V.periodOfWeek(V.S.week).name + " · " : ""}${PROGS[V.S.program].name} · ${total} swimmers · 40-min classes · ${({ kids: "max 4 per class (Nitro Needlefish 8)", ladies: "swim levels max 6 · Aqua open group", men: "swim levels max 6 · Group PT 4" })[V.S.program] || ""}`, W - M, 27, { align: "right" });
     txt(`Printed ${dateStr} · page ${page}`, W - M, 41, { align: "right" });
     grad(0, 62, W, 3);
     font("normal", 6.5, GREY); txt("Hamad Aquatic Center · Aspire Zone, Doha", M, H - 12); txt(title, W - M, H - 12, { align: "right" });

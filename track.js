@@ -51,7 +51,7 @@ function submitSheet(){
 
 /* ---------- level-up form ---------- */
 async function form(key, luId){
-  const V = X(), esc = V.esc, kid = V.S.kids[key]; if (!kid) return;
+  const V = X(), esc = V.esc, kid = V.S.kids[key] || V.S.allKids[key]; if (!kid) return;
   if (!luId && nextOf(kid.level) === null) return V.toast("Private training has no level-up – the coach advises the right level");
   const [ex, rep] = await Promise.all([
     luId ? V.sb.from("acad_levelups").select("*").eq("id", luId).maybeSingle() : V.sb.from("acad_levelups").select("*").eq("swimmer_id", kid.id).eq("status", "pending").maybeSingle(),
@@ -116,7 +116,7 @@ async function form(key, luId){
 
 /* ---------- certificate ---------- */
 async function cert(lu, kidIn){
-  const V = X(); const kid = kidIn || Object.values(V.S.kids).find(k => k.id === lu.swimmer_id) || { name: lu.name || "Swimmer", cid: lu.coach_id };
+  const V = X(); const kid = kidIn || V.termKids().find(k => k.id === lu.swimmer_id) || { name: lu.name || "Swimmer", cid: lu.coach_id };
   const ok = await ensureFonts(); const JsPDF = window.jspdf && window.jspdf.jsPDF; if (!JsPDF) return V.toast("The PDF tool didn't load – reload the page");
   const doc = new JsPDF({ unit: "pt", format: "a4", orientation: "landscape" }), W = 841.89, H = 595.28;
   let F = "helvetica"; if (ok) { doc.addFileToVFS("Poppins-Regular.ttf", ASSETS.fontR); doc.addFont("Poppins-Regular.ttf", "Poppins", "normal"); doc.addFileToVFS("Poppins-Bold.ttf", ASSETS.fontB); doc.addFont("Poppins-Bold.ttf", "Poppins", "bold"); F = "Poppins"; }
@@ -178,7 +178,7 @@ function render(){
   } else {
     if (!T.lu) html += `<div class="list"><div class="empty">Loading…</div></div>`;
     else if (!T.lu.length) html += `<div class="list"><div class="empty"><b>No level-up forms yet</b>Coaches open one from a report (Ready to move up → Yes) or from a swimmer's profile.</div></div>`;
-    else { const byId = {}; Object.values(V.S.kids).forEach(k => { byId[k.id] = k; });
+    else { const byId = {}; V.termKids().forEach(k => { byId[k.id] = k; });
       html += `<div class="ov"><table><thead><tr><th>Swimmer</th><th>Level-up</th><th>Coach</th><th>Recommendation</th><th>Sent</th><th>Status</th><th></th></tr></thead><tbody>
         ${T.lu.map(x => { const k = byId[x.swimmer_id], d = x.data || {}; return `<tr><td style="text-align:left"><b>${esc(k ? k.name : "Swimmer")}</b></td><td>${esc(lvl(x.from_level).short)} → ${esc(lvl(x.to_level).short)}</td><td>${esc(V.coachName(x.coach_id))}</td>
           <td>${d.rec === "more" ? "Needs more time" : "Ready"}</td><td>${x.created_at ? esc(fmtD(x.created_at)) : ""}</td>

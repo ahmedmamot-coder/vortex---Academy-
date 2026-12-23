@@ -16,7 +16,7 @@ function datesFor(kid, from, to){
 
 /* ---------- swimmer profile ---------- */
 async function open(key){
-  const V = X(), kid = V.S.kids[key]; if (!kid) return;
+  const V = X(), sid = String(key).split("/").pop(), kid = Object.values(V.S.allKids).find(k => k.id === sid); if (!kid) return; // always the term record; the camp has its own box
   const mg = V.mgmt(), esc = V.esc, L = lv(kid.level);
   V.openSheet(`${V.head(kid.name, `${L.short} · ${L.name} · ${V.coachName(kid.cid)}`, kid.level)}<div class="sh-body" id="pfBody"><div class="empty">Loading profile…</div></div>`);
   const [rep, hist] = await Promise.all([
@@ -27,7 +27,7 @@ async function open(key){
   const reports = rep.data || [], tr = term(), start = kid.startDate || tr.start, today = V.iso(new Date());
   const attended = [];
   reports.forEach(r => (r.data && r.data.att || []).forEach((a, i) => { if (!a) return;
-    const s = (kid.sessions || []).find(x => x.day === V.DAYS[i]); attended.push({ date: addDays(r.week, i), time: s ? V.fmtTime(s.time) : "" }); }));
+    const cb = Object.values(V.S.camps).map(m => m[kid.id]).filter(Boolean).flatMap(b => b.sessions || []).filter(x => x.week === r.week), s = (V.campOf(r.week) ? cb : kid.sessions || []).find(x => x.day === V.DAYS[i]); attended.push({ date: addDays(r.week, i), time: s ? V.fmtTime(s.time) : "" }); }));
   attended.sort((a, b) => a.date < b.date ? 1 : -1);
   const booked = datesFor(kid, start, tr.end).length, soFar = datesFor(kid, start, tr.end && tr.end < today ? tr.end : today).length;
   const row = (k, v) => `<div class="as"><span class="note" style="flex:0 0 120px;margin:0">${k}</span><span>${v}</span></div>`;
@@ -46,7 +46,8 @@ async function open(key){
       ${mg ? row("Start date", start ? esc(fmtDate(start)) + (kid.startDate ? "" : " (term start)") : "Not saved") : ""}
       ${mg ? `<button class="btn" id="pfReg" style="margin-top:10px">Edit registration</button>` : ""}
     </div>
-    <div class="box"><h3>Schedule</h3><div class="schedlist" style="margin-top:0">${sched}</div></div>
+    ${window.VXW ? VXW.box(kid.id) : ""}
+    <div class="box"><h3>Term schedule</h3><div class="schedlist" style="margin-top:0">${sched}</div></div>
     ${mg ? `<div class="box" style="--c:var(--royal)"><h3>Classes</h3>
       <div class="kpis" style="grid-template-columns:repeat(3,1fr);margin:0 0 10px">
         <div class="kpi"><b style="color:${kid.paid === true ? "#06704f" : kid.paid === false ? "#b4231f" : "inherit"}">${kid.paid === true ? "Paid" : kid.paid === false ? "Not paid" : "–"}</b><span>Payment</span></div>
@@ -69,6 +70,7 @@ async function open(key){
     V.S.week = r.week; try { await V.downloadPdfs([{ kid, r: V.toRep(r) }], "single"); } finally { V.S.week = saved; }
   });
   const lu = document.getElementById("pfLvl"); if (lu) lu.onclick = () => { if (window.VXT) VXT.form(key); };
+  const cp = document.getElementById("pfCamp"); if (cp) cp.onclick = () => VXW.edit(kid.id, kid.name, () => open(key));
   const rg = document.getElementById("pfReg"); if (rg) rg.onclick = () => { if (window.VXR) VXR.open(kid.id); };
   const sv = document.getElementById("pfSave");
   if (sv) sv.onclick = async () => {
@@ -82,9 +84,9 @@ async function open(key){
 
 /* ---------- timesheets ---------- */
 const coachShort = id => X().norm(X().coachName(id));
-function slotsFor(id){
+function slotsFor(id, kids){
   const V = X(), me = coachShort(id), slots = {};
-  Object.values(V.S.kids).forEach(k => { if (k.active === false) return;
+  Object.values(kids).forEach(k => { if (k.active === false) return;
     (k.sessions || []).forEach(x => {
       const names = String(x.coach || "").split(/[\/,&]+/).map(V.norm).filter(Boolean);
       if (names.length ? !names.includes(me) : k.cid !== id) return;
@@ -93,12 +95,14 @@ function slotsFor(id){
   return Object.values(slots);
 }
 function classesFor(id, from, to, reps){
-  const V = X(), today = V.iso(new Date()), slots = slotsFor(id), out = [];
+  const V = X(), today = V.iso(new Date()), byWk = {}, out = []; // term and camp weeks have different schedules
   for (let d = V.fromIso(from), e = V.fromIso(to); d <= e; d.setDate(d.getDate() + 1)) {
     const ds = V.iso(d), wk = V.iso(V.sundayOf(d)), di = d.getDay();
-    slots.filter(s => s.day === WD[di]).forEach(s => {
-      const kids = s.kids.filter(k => !k.startDate || k.startDate <= ds); if (!kids.length) return;
+    const sk = V.campOf(wk) ? wk : "term"; byWk[sk] = byWk[sk] || slotsFor(id, V.kidsForWeek(wk));
+    byWk[sk].filter(s => s.day === WD[di]).forEach(s => {
+      const kids = s.kids.filter(k => k.camp || !k.startDate || k.startDate <= ds); if (!kids.length) return;
       const att = kids.filter(k => { const r = reps[k.id + "|" + wk]; return r && r[di]; }).length;
+      if (!att && V.S.terms.length && !V.periodOn(ds)) return; // holiday between terms
       out.push({ date: ds, time: s.time, tv: V.timeVal(s.time), swimmers: kids.length, att, status: ds > today ? "Upcoming" : att ? "Delivered" : "No attendance" });
     });
   }

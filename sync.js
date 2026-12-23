@@ -262,7 +262,7 @@ function mount(el){
       <button class="btn primary" id="xsExport">Download ${esc(PROGS[prog].short)} register</button>
       <p class="note">${last ? `Last backup from this device: ${ago === 0 ? "today" : ago === 1 ? "yesterday" : ago + " days ago"}.` : "No backup downloaded on this device yet."}${ago != null && ago >= 7 ? ` <b style="color:#b4231f">Time for a new backup.</b>` : ""}</p></div>
     <div class="box"><h3>2 · Bring your Excel changes into the app <small id="xsLast"></small></h3>
-      <p class="note" style="margin:0 0 10px">Upload the register after editing it in Excel – new rows are added, changed rows are updated (matched by the VX ID column, or name + date of birth). Nothing is saved until you check the changes and press Apply. ${prog === "kids" ? "The original term sheet works too." : `Your own ${esc(PN)} register file works too – upload it as it is.`}</p>
+      <p class="note" style="margin:0 0 10px">Upload the register after editing it in Excel – new rows are added, changed rows are updated (matched by the VX ID column, or name + date of birth). Nothing is saved until you check the changes and press Apply. ${prog === "kids" ? "The original term sheet works too, and the camp workbook (Winter Intensive) goes into the camp automatically." : `Your own ${esc(PN)} register file works too – upload it as it is.`}</p>
       <input type="file" id="xsFile" accept=".xlsx,.xls,.csv" class="inp"><div id="xsPrev"></div></div>
     <div class="box"><h3>3 · Upload history <small>saved on the server · who uploaded, when, and what changed</small></h3><div id="xsHist"><p class="note">Loading…</p></div></div>`;
   el.querySelector("#xsExport").onclick = e => exportBackup(e.currentTarget);
@@ -273,12 +273,14 @@ function mount(el){
     const f = e.target.files[0], pv = el.querySelector("#xsPrev"); if (!f) return; fileInfo = { name: f.name, time: f.lastModified || Date.now() };
     if (!window.XLSX) return V.toast("The Excel tool didn't load – reload the page");
     pv.innerHTML = `<p class="note">Reading the file…</p>`;
-    let cands = [];
+    let cands = [], campAoa = null;
     const kw = { kids: /academy|term/i, ladies: /ladies|women/i, men: /male|men\b|gents/i }[PG()];
     try { const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true }); const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
-      wb.SheetNames.forEach((n, i) => { const it = readSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true })), hidden = meta[i] && meta[i].Hidden;
+      if (window.VXW) wb.SheetNames.forEach((n, i) => { if (campAoa || (meta[i] && meta[i].Hidden)) return; const a = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true }); if (VXW.isCamp(a)) campAoa = a; });
+      if (!campAoa) wb.SheetNames.forEach((n, i) => { const it = readSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true })), hidden = meta[i] && meta[i].Hidden;
         if (it && it.length) cands.push({ n, it, hidden, score: (n === "Register" ? 1e9 : 0) + (it.has.id ? 1e8 : 0) + (hidden ? 0 : 1e7) + (kw.test(n) ? 5e6 : 0) + (it.hasDays ? 1e6 : 0) + it.length }); }); }
     catch { cands = []; }
+    if (campAoa) return VXW.importSheet(pv, campAoa, f.name); // a camp workbook never goes into the term register
     if (!cands.length) { pv.innerHTML = `<p class="note">No register found – the sheet needs a "Full Name" column.</p>`; return; }
     cands.sort((a, b) => b.score - a.score);
     show(cands, 0);

@@ -52,7 +52,7 @@ function open(n){
   if (l.type === "plan") { if (window.VXL) VXL.open(l.coach, l.week, l.level); return; }
   if (l.type === "subs") { if (l.week) V.goWeek(l.week); if (V.mgmt()) { V.S.view = "track"; V.render(); } window.scrollTo(0, 0); return; }
   if (l.type === "report") { V.openReport(l.swimmer, l.week); return; }
-  if (l.type === "levelup") { const k = Object.values(V.S.kids).find(x => x.id === l.swimmer);
+  if (l.type === "levelup") { const k = Object.values(V.S.kids).concat(V.termKids()).find(x => x.id === l.swimmer);
     if (k && window.VXT) setTimeout(() => VXT.form(`${k.cid}/${k.id}`, l.id), 60); else V.toast("This swimmer is no longer in the active list"); }
 }
 function panel(){

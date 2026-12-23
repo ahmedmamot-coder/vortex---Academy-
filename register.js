@@ -9,7 +9,7 @@ const tcase = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase().rep
 function slotCount(day, time, coach, skipId){
   const V = X(), t = V.timeVal(time), c = V.norm(coach); if (!time || !coach) return null;
   let n = 0, mx = Infinity;
-  Object.values(V.S.kids).forEach(k => { if (k.active === false || k.id === skipId) return;
+  V.termKids().forEach(k => { if (k.active === false || k.id === skipId) return;
     (k.sessions || []).forEach(x => { if (x.day === day && V.timeVal(x.time) === t && V.norm(x.coach || short(V.coachName(k.cid))).split(/[\/,&]+/).map(s => s.trim()).includes(c)) { n++; mx = Math.min(mx, lvMax(k.level)); } }); });
   return { n, mx };
 }
@@ -22,7 +22,7 @@ async function open(kidId){
   }
   const tr = V.S.term || {}, edit = !!kidId;
   const coaches = V.visibleCoachIds().map(id => short(V.coachName(id))).filter(n => n && !/^unassigned$/i.test(n)).sort();
-  const times = {}; Object.values(V.S.kids).forEach(k => (k.sessions || []).forEach(x => { (times[x.day] = times[x.day] || new Set()).add(V.fmtTime(x.time)); }));
+  const times = {}; V.termKids().forEach(k => (k.sessions || []).forEach(x => { (times[x.day] = times[x.day] || new Set()).add(V.fmtTime(x.time)); }));
   const ses = {}; (row.sessions || []).forEach(x => { ses[x.day] = x; });
   const nm = row.first_name || row.family_name ? [row.first_name || "", row.family_name || ""] : (row.name ? [row.name.split(" ")[0], row.name.split(" ").slice(1).join(" ")] : ["", ""]);
   const opt = (list, v) => list.map(o => `<option ${String(o) === String(v) ? "selected" : ""}>${esc(o)}</option>`).join("");
@@ -83,7 +83,7 @@ async function open(kidId){
     if (sessions.some(s => !s.time || !s.coach)) return msg("Each day needs both a time and a coach");
     if (sessions.some(s => V.timeVal(s.time) === 9999)) return msg("Write times like 4:15 pm");
     const name = `${first} ${family}`;
-    if (!edit) { const dup = Object.values(V.S.kids).find(k => k.active !== false && V.norm(k.name) === V.norm(name) && (!k.dob || k.dob === dob)); if (dup) return msg(`${name} is already registered`); }
+    if (!edit) { const dup = V.termKids().find(k => k.active !== false && V.norm(k.name) === V.norm(name) && (!k.dob || k.dob === dob)); if (dup) return msg(`${name} is already registered`); }
     const cnt = {}; sessions.forEach(s => { cnt[s.coach] = (cnt[s.coach] || 0) + 1; });
     const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
     const cid = V.visibleCoachIds().find(id => V.norm(short(V.coachName(id))) === V.norm(main)) || (kidId && row.coach_id);
