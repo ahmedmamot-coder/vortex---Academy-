@@ -67,7 +67,7 @@ async function loadAssets(){
 async function ensureFonts(){
   if (ASSETS.fontR && ASSETS.fontB) return true;
   try {
-    const base = "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/poppins/";
+    const base = "/fonts/";
     const [r, b] = await Promise.all(["Poppins-Regular.ttf", "Poppins-Bold.ttf"].map(f => fetch(base + f).then(x => { if (!x.ok) throw 0; return x.arrayBuffer(); })));
     ASSETS.fontR = b64(r); ASSETS.fontB = b64(b); return true;
   } catch { return false; }
