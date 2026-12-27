@@ -56,7 +56,7 @@ async function load(force){
   let a, b = { data: [] };
   try {
     a = await V.allRows(() => V.sb.from("acad_makeups").select("*"));
-    const from = V.S.terms.map(t => t.start).filter(Boolean).sort()[0];
+    const from = V.S.terms.map(t => t.start).filter(s => s && s <= today()).sort().slice(-2)[0]; // this term and the one before
     if (!a.error && V.mgmt()) b = await V.allRows(() => { const q = V.sb.from("acad_reports").select("id,swimmer_id,week,data").contains("data", { abs: [1] }); return from ? q.gte("week", weekOf(from)) : q; });
   } catch (e) { a = { error: e }; }
   M.loading = false;
