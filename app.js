@@ -932,7 +932,7 @@ function askName(){
   $("#npGo").onclick = async () => { const a = $("#np1").value, b = $("#np2").value;
     if (a.length < 8) return toast("Use at least 8 characters"); if (a !== b) return toast("The two passwords don't match");
     const { error } = await sb.auth.updateUser({ password: a }); if (error) return toast(error.message); closeSheet(); toast("Password changed"); };
-  $("#soGo").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $("#soGo").onclick = async () => { if (window.VXN) await VXN.forget(); await sb.auth.signOut(); location.reload(); };
 }
 
 function showLogin(msg, signedIn){
@@ -962,7 +962,7 @@ function showLogin(msg, signedIn){
       <button class="linkbtn" type="button" id="sb">Back to sign in</button>
     </form>`;
   const wire = () => {
-    $("#lo") && ($("#lo").onclick = async () => { await sb.auth.signOut(); location.reload(); });
+    $("#lo") && ($("#lo").onclick = async () => { if (window.VXN) await VXN.forget(); await sb.auth.signOut(); location.reload(); });
     $("#ls") && ($("#ls").onclick = () => { el.innerHTML = setup(); wire(); });
     $("#sb") && ($("#sb").onclick = () => { el.innerHTML = login(); wire(); });
     $("#lf") && ($("#lf").onsubmit = async e => { e.preventDefault(); const b = $("#lb"); b.disabled = true; b.textContent = "Signing in…";
