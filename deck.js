@@ -60,8 +60,10 @@ function entries(){
     (k.sessions || []).forEach(x => { if (x.day !== D.day) return; if (!mg && !V.sessionIsMine(k, x, V.S.me.coachId)) return;
       out.push({ kid: k, time: x.time, tv: V.timeVal(x.time), lane: x.lane || "", coach: (x.coach || V.coachName(k.cid).replace(/^coach\s+/i, "")).trim() }); });
   });
+  if (window.VXF) out.push(...VXF.guests(V.S.week, D.day));
   return out;
 }
+const keyOf = k => k.makeup ? "makeup:" + k.makeup.id : k.cid + "/" + k.id;
 function filtered(list){
   const V = X(), mn = D.ageMin === "" ? null : +D.ageMin, mx = D.ageMax === "" ? null : +D.ageMax, ph = digits(D.phone);
   return list.filter(e => {
@@ -98,11 +100,11 @@ function render(){
       ${D.ageMin || D.ageMax || D.phone || D.coach !== "all" ? `<button class="btn ghost" id="dkClear">Clear filters</button>` : ""}
     </div>`;
   const di = WD.indexOf(D.day), dDate = V.fromIso(V.S.week); dDate.setDate(dDate.getDate() + di); const future = V.iso(dDate) > V.iso(new Date());
-  const isP = k => { const r = V.reportOf(k); return !!(r && r.att && r.att[di]); };
-  const isA = k => { const r = V.reportOf(k); return !!(r && r.abs && r.abs[di] && !(r.att && r.att[di])); };
-  const attCell = e => { if (future) return `<td><span class="note" style="margin:0">Upcoming</span></td>`; const key = esc(e.kid.cid + "/" + e.kid.id), p = isP(e.kid), a = isA(e.kid);
+  const isP = k => { if (k.makeup) return k.makeup.status === "done"; const r = V.reportOf(k); return !!(r && r.att && r.att[di]); };
+  const isA = k => { if (k.makeup) return k.makeup.status === "missed"; const r = V.reportOf(k); return !!(r && r.abs && r.abs[di] && !(r.att && r.att[di])); };
+  const attCell = e => { if (future) return `<td><span class="note" style="margin:0">Upcoming</span></td>`; const key = esc(keyOf(e.kid)), p = isP(e.kid), a = isA(e.kid);
     return `<td><span class="attg"><button class="att ${p ? "on" : ""}" data-att="${key}" data-v="P">✓ Present</button><button class="att ${a ? "off" : ""}" data-att="${key}" data-v="A">✗ Absent</button></span></td>`; };
-  const allBtn = items => future ? "" : `<button class="att all" data-allp="${esc(items.map(e => e.kid.cid + "/" + e.kid.id).join(","))}">All present</button>`;
+  const allBtn = items => future ? "" : `<button class="att all" data-allp="${esc(items.map(e => keyOf(e.kid)).join(","))}">All present</button>`;
   const pc = items => items.filter(e => isP(e.kid)).length, ac = items => items.filter(e => isA(e.kid)).length;
   const rc = e => future ? "" : isP(e.kid) ? "rp" : isA(e.kid) ? "ra" : "";
   const lvIcons = items => { const lc = {}; items.forEach(e => { lc[e.kid.level] = (lc[e.kid.level] || 0) + 1; });
@@ -114,7 +116,7 @@ function render(){
     const c = cap(items), n = items.length, pt = items.every(e => lvPT(e.kid.level));
     return `<div class="deck-class"><div class="deck-head"><b>${label}</b><span>${sub}</span>${future ? "" : `<span class="dchip p">✓ ${pc(items)}/${items.length}</span><span class="dchip a">✗ ${ac(items)}</span>`}${allBtn(items)}${pt ? "" : `<span class="cap ${n > c ? "over" : n === c ? "full" : ""}">${c === Infinity ? n + " in class" : n + "/" + c}${n > c ? " · over capacity" : ""}</span>`}${lvIcons(items)}</div>
       <div class="ov"><table><thead><tr>${showCoach ? "<th>Coach</th><th>Lane</th>" : "<th>Lane</th>"}<th>Swimmer</th><th>Level</th><th>Age</th>${mg ? "<th>Mobile</th><th>Payment</th>" : ""}<th>Attendance</th></tr></thead><tbody>
-      ${items.map(e => `<tr class="${rc(e)}">${showCoach ? `<td><span class="cch">${esc(e.coach)}</span></td>` : ""}<td><span class="lane">${esc(e.lane || "–")}</span></td><td><b class="swn">${esc(e.kid.name)}</b>${mg && e.kid.camp && e.kid.camp.note ? `<br><span class="note" style="margin:0">${esc(e.kid.camp.note)}</span>` : ""}</td><td>${lvl(e.kid)}</td><td>${esc(V.ageOf(e.kid))}</td>${mg ? `<td>${phone(e.kid)}</td><td>${paid(e.kid)}</td>` : ""}${attCell(e)}</tr>`).join("")}
+      ${items.map(e => `<tr class="${rc(e)}">${showCoach ? `<td><span class="cch">${esc(e.coach)}</span></td>` : ""}<td><span class="lane">${esc(e.lane || "–")}</span></td><td><b class="swn">${esc(e.kid.name)}</b>${e.kid.makeup ? ` <span class="pd y">Make-up</span>` : ""}${mg && e.kid.camp && e.kid.camp.note ? `<br><span class="note" style="margin:0">${esc(e.kid.camp.note)}</span>` : ""}</td><td>${lvl(e.kid)}</td><td>${esc(V.ageOf(e.kid))}</td>${mg ? `<td>${phone(e.kid)}</td><td>${paid(e.kid)}</td>` : ""}${attCell(e)}</tr>`).join("")}
       </tbody></table></div></div>`;
   };
   if (!list.length) body = `<div class="list"><div class="empty"><b>No swimmers</b>${all.length ? "Nothing matches these filters." : `No classes on ${D.day}.`}</div></div>`;
@@ -131,7 +133,7 @@ function render(){
           return `<div class="dcoach" style="--cc:${ccol(g[0].coach)}"><div class="dcoach-h"><span class="cav">${esc(g[0].coach.charAt(0).toUpperCase())}</span><div class="dct"><b>Coach ${esc(g[0].coach)}</b><span>${lanes.length ? "Lane " + lanes.map(esc).join(", ") + " · " : ""}${n} swimmer${n === 1 ? "" : "s"}</span></div>
             ${pt ? "" : `<span class="cap ${n > c ? "over" : n === c ? "full" : ""}">${c === Infinity ? n + " in class" : n + "/" + c}</span>`}${future ? "" : `<span class="dmini">✓ ${pc(g)} · ✗ ${ac(g)}</span>`}${allBtn(g)}</div>
             <div class="ov"><table><thead><tr><th>Lane</th><th>Swimmer</th><th>Level</th><th>Age</th>${mg ? "<th>Mobile</th><th>Payment</th>" : ""}<th>Attendance</th></tr></thead><tbody>
-            ${g.map(e => `<tr class="${rc(e)}"><td><span class="lane">${esc(e.lane || "–")}</span></td><td><b class="swn">${esc(e.kid.name)}</b>${mg && e.kid.camp && e.kid.camp.note ? `<br><span class="note" style="margin:0">${esc(e.kid.camp.note)}</span>` : ""}</td><td>${lvl(e.kid)}</td><td>${esc(V.ageOf(e.kid))}</td>${mg ? `<td>${phone(e.kid)}</td><td>${paid(e.kid)}</td>` : ""}${attCell(e)}</tr>`).join("")}
+            ${g.map(e => `<tr class="${rc(e)}"><td><span class="lane">${esc(e.lane || "–")}</span></td><td><b class="swn">${esc(e.kid.name)}</b>${e.kid.makeup ? ` <span class="pd y">Make-up</span>` : ""}${mg && e.kid.camp && e.kid.camp.note ? `<br><span class="note" style="margin:0">${esc(e.kid.camp.note)}</span>` : ""}</td><td>${lvl(e.kid)}</td><td>${esc(V.ageOf(e.kid))}</td>${mg ? `<td>${phone(e.kid)}</td><td>${paid(e.kid)}</td>` : ""}${attCell(e)}</tr>`).join("")}
             </tbody></table></div></div>`; }).join("")}</div></section>`;
     }).join("");
   } else {
@@ -156,17 +158,20 @@ function wire(el, list){
   if (q("#dkClear")) q("#dkClear").onclick = () => { D.ageMin = D.ageMax = D.phone = ""; D.coach = "all"; V.render(); };
   if (q("#dkBack")) q("#dkBack").onclick = () => { V.S.view = "swimmers"; V.render(); };
   q("#dkPrint").onclick = () => window.print();
-  el.querySelectorAll("[data-att]").forEach(b => b.onclick = async () => { const k = V.S.kids[b.dataset.att]; if (!k) return; b.disabled = true; const di = WD.indexOf(D.day), r = V.reportOf(k) || {};
+  el.querySelectorAll("[data-att]").forEach(b => b.onclick = async () => { const mk = b.dataset.att.startsWith("makeup:") && list.find(e => keyOf(e.kid) === b.dataset.att);
+    if (mk) { b.disabled = true; const to = b.dataset.v === "P" ? "done" : "missed"; await VXF.mark(mk.kid.makeup.id, mk.kid.makeup.status === to ? "booked" : to); b.disabled = false; return; }
+    const k = V.S.kids[b.dataset.att]; if (!k) return; b.disabled = true; const di = WD.indexOf(D.day), r = V.reportOf(k) || {};
     const cur = r.att && r.att[di] ? "P" : r.abs && r.abs[di] ? "A" : null; await V.saveAtt(k, di, cur === b.dataset.v ? null : b.dataset.v); });
   el.querySelectorAll("[data-allp]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "Saving…"; const di = WD.indexOf(D.day);
-    for (const key of b.dataset.allp.split(",")) { const k = V.S.kids[key], r = k && V.reportOf(k); if (k && !(r && ((r.att && r.att[di]) || (r.abs && r.abs[di])))) await V.saveAtt(k, di, "P"); } V.toast("Marked present ✓"); });
+    for (const key of b.dataset.allp.split(",")) { const mk = list.find(e => e.kid.makeup && keyOf(e.kid) === key); if (mk) { if (mk.kid.makeup.status === "booked") await VXF.mark(mk.kid.makeup.id, "done"); continue; }
+      const k = V.S.kids[key], r = k && V.reportOf(k); if (k && !(r && ((r.att && r.att[di]) || (r.abs && r.abs[di])))) await V.saveAtt(k, di, "P"); } V.toast("Marked present ✓"); });
   q("#dkPdf").onclick = async () => { if (!window.VXDP) return V.toast("Reload the page and try again"); V.toast("Preparing PDF…"); await VXDP.build(D.mode, D.day, list); };
   q("#dkXls").onclick = () => {
     if (!window.XLSX) return V.toast("The Excel tool didn't load – reload the page");
     const mg = V.mgmt(), rows = [[D.mode === "master" ? "Master decksheet" : "Instructor decksheet", D.day], [],
       ["Time", "Coach", "Lane", "Swimmer", "Level", "Age"].concat(mg ? ["Mobile", "Payment"] : [])];
     list.slice().sort((a, b) => D.mode === "master" ? a.tv - b.tv || a.coach.localeCompare(b.coach) : a.coach.localeCompare(b.coach) || a.tv - b.tv)
-      .forEach(e => { const L = LEVELS[e.kid.level - 1] || {}; rows.push([V.fmtTime(e.time), e.coach, e.lane, e.kid.name, `${L.short || ""} ${L.name || ""}`.trim(), V.ageOf(e.kid)]
+      .forEach(e => { const L = LEVELS[e.kid.level - 1] || {}; rows.push([V.fmtTime(e.time), e.coach, e.lane, e.kid.name + (e.kid.makeup ? " (make-up)" : ""), `${L.short || ""} ${L.name || ""}`.trim(), V.ageOf(e.kid)]
         .concat(mg ? [D.contacts && D.contacts[e.kid.id] ? D.contacts[e.kid.id].join(", ") : "", e.kid.paid === true ? "Paid" : e.kid.paid === false ? "Not paid" : ""] : [])); });
     const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = [{ wch: 10 }, { wch: 14 }, { wch: 7 }, { wch: 30 }, { wch: 26 }, { wch: 10 }, { wch: 22 }, { wch: 10 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, D.day);
