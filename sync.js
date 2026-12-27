@@ -98,7 +98,7 @@ async function exportBackup(btn){
     const byId = {}; rows.forEach(r => { byId[r.id] = r; });
     const att = [["Swimmer","Date","Day","Time","Coach","Level"]], rep = [["Week of","Swimmer","Coach","Level","Status","Sessions attended","This week's focus","Next week's goal","Try at home","Coach's comment"]];
     reps.sort((a, b) => a.week.localeCompare(b.week)).forEach(x => { const k = byId[x.swimmer_id]; if (!k) return; const d = x.data || {};
-      (d.att || []).forEach((a, i) => { if (!a) return; const dt = V.fromIso(x.week); dt.setDate(dt.getDate() + i); const s = (k.sessions || []).find(z => z.day === WD[i]);
+      (d.att || []).forEach((a, i) => { if (!a) return; const dt = V.fromIso(x.week); dt.setDate(dt.getDate() + i); const s = V.sessionsIn(k.id, x.week, k.sessions).find(z => z.day === WD[i]);
         att.push([k.name, dt, WD[i], s ? V.fmtTime(s.time) : "", short(V.coachName(x.coach_id)), (LEVELS[x.level - 1] || {}).short || ""]); });
       rep.push([V.fromIso(x.week), k.name, short(V.coachName(x.coach_id)), (LEVELS[x.level - 1] || {}).short || "", x.reviewed_at ? "Reviewed" : x.done ? "Done" : "In progress",
         (d.att || []).filter(Boolean).length, d.focus || "", d.goal || "", d.home || "", d.comment || ""]); });
@@ -157,6 +157,7 @@ async function plan(items, file){
   const adult = ADULT(), prog = PG(), UNA = V.S.coaches["p-unassigned"] ? "p-unassigned" : null, sex = PROGS[prog].sex;
   const coachId = name => { const n = V.norm(short(String(name || "").split(/[\/,&]+/)[0])); return n ? cmap[n] || null : null; };
   const has = { ...items.has, days: items.hasDays }, hasExtra = !!items.hasExtra;
+  const ups = await V.approvedLevels();
   const isKeep = it => !it.status || (adult ? !INACT.test(it.status) : KEEP.includes(it.status.toLowerCase()));
   const mk = {}, merged = [];
   items.slice().sort((a, b) => isKeep(b) - isKeep(a)).forEach(it => { const k = it.id || V.norm(it.name) + "|" + it.dob, o = mk[k];
@@ -167,7 +168,7 @@ async function plan(items, file){
     if (it.start && (!o.start || it.start < o.start)) o.start = it.start;
     if (!o.phones.length) o.phones = it.phones; });
   items = merged;
-  const res = { add: [], change: [], same: 0, skip: [], warn: [], seen: new Set(), coaches: new Set() };
+  const res = { add: [], change: [], same: 0, skip: [], warn: [], levels: [], seen: new Set(), coaches: new Set() };
   items.forEach(it => {
     const ex = (it.id && byId[it.id]) || byKey[V.norm(it.name) + "|" + it.dob] || (!it.dob && byKey[V.norm(it.name) + "|"]);
     const keep = isKeep(it);
@@ -193,6 +194,10 @@ async function plan(items, file){
     const con = { phones: has.p1 || has.p2 ? it.phones : c0.phones || [], email: has.e1 ? it.email || null : c0.email || null, email2: has.e2 ? it.email2 || null : c0.email2 || null, qid: has.qid ? it.qid || null : c0.qid || null };
     if (!ex) { const id = "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); res.add.push({ id, rec: { id, ...rec }, con }); return; }
     res.seen.add(ex.id);
+    if (ups.isOld(ex.id, ex.level, rec.level)) { res.levels.push({ row: it.row, name: ex.name, sheet: rec.level, app: ex.level }); rec.level = ex.level; }
+    const gr = rec.active && ex.active === false ? ups.graduated(ex.id) : "";
+    if (gr === "now") { rec.active = false; rec.reg_status = ex.reg_status; rec.level = ex.level; }
+    if (gr) res.warn.push({ row: it.row, name: it.name, why: gr === "now" ? "graduated to the Pre-Team this term – kept as graduated" : "graduated to the Pre-Team last term, but this register makes them active in the academy again" });
     const diff = [];
     const lab = { name: "name", dob: "date of birth", level: "level", coach_id: "coach", sessions: "schedule", start_date: "start date", reg_status: "status", paid: "payment", active: "active", gender: "gender", nationality: "nationality", notes: "notes", kit: "kit", sibling: "sibling", from_term: "from term", term: "term", is_new: "new/existing", first_name: "first name", family_name: "family name", paid_classes: "paid classes", extra: "fees / attendance" };
     Object.keys(lab).forEach(k => { if (!(k in rec)) return; const a = k === "extra" ? null : k === "sessions" ? JSON.stringify((ex.sessions || []).map(s => [s.day, V.timeVal(s.time), V.norm(s.coach || ""), String(s.lane || "")])) : ex[k] ?? null,
@@ -216,14 +221,14 @@ async function apply(p, markLeft, btn){
     const contacts = p.add.concat(p.change).map(x => ({ swimmer_id: x.id, ...x.con }));
     const left = markLeft ? p.missing.map(r => r.id) : [];
     // one all-or-nothing save on the server: keeps a copy of the old data, logs who uploaded, and can be undone
-    const { data: out, error } = await V.sb.rpc("acad_apply_import", { p: { program: PG(), file: p.file || "", swimmers, contacts, left } });
+    const { data: out, error } = await V.sb.rpc("acad_apply_import", { p: { program: PG(), file: p.file || "", swimmers, contacts, left, keep_current: !!p.keepCurrent } });
     if (error) throw error;
     if (out.saved_swimmers !== swimmers.length || out.saved_contacts !== contacts.length) throw new Error(`check failed – ${out.saved_swimmers} of ${swimmers.length} swimmers found after saving`);
     const pgm = PG(), tag = [...(p.coaches || [])].filter(id => V.S.coaches[id] && !(V.S.coaches[id].programs || ["kids"]).includes(pgm));
     for (const id of tag) { try { await V.sb.from("acad_coaches").update({ programs: [...new Set([...(V.S.coaches[id].programs || ["kids"]), pgm])] }).eq("id", id); } catch {} }
     await V.loadBase(); V.render();
     btn.textContent = "Saved ✓";
-    res.innerHTML = `<p class="note" style="color:#06704f;font-weight:600;margin-top:10px">Saved and checked in the database: ${out.added} added, ${out.updated} updated${out.left ? `, ${out.left} marked as left` : ""}. Upload #${out.log} – it can be undone from Upload history.</p>`;
+    res.innerHTML = `<p class="note" style="color:#06704f;font-weight:600;margin-top:10px">Saved and checked in the database: ${out.added} added, ${out.updated} updated${out.left ? `, ${out.left} marked as left` : ""}${out.levels_kept ? `, ${out.levels_kept} kept their approved level-up` : ""}. Upload #${out.log} – it can be undone from Upload history.</p>`;
     V.toast(`Excel saved – ${out.added} added, ${out.updated} updated${out.left ? `, ${out.left} marked as left` : ""}`);
     const h = document.getElementById("xsHist"); if (h) loadHistory(h);
   } catch (e) {
@@ -294,6 +299,7 @@ function mount(el){
     pv.innerHTML = `<p class="note">Comparing with the app…</p>`;
     let p; try { p = await plan(items, fileInfo.name); } catch (er) { pv.innerHTML = `<p class="note">Couldn't compare with the app: ${esc(er.message || "")}</p>`; return; }
     p.file = fileInfo.name;
+    const nt = V.S.nextTerm || {}, cur = V.periodOn(V.iso(new Date())) || {}, early = nt.start && nt.start > V.iso(new Date()) && cur.start && !cur.camp && cur.start !== nt.start && !V.keptOf(V.S.terms.length ? V.iso(V.sundayOf(new Date())) : "");
     const other = Object.values(PROGS).find(P => P.id !== PG() && ({ ladies: /ladies/i, men: /male adult|\bmen\b/i, kids: /^$/ })[P.id].test(fileInfo.name + " " + cands[ci].n));
     const full = items.length >= 0.5 * p.rows.filter(r => r.active !== false).length;
     p.missing = full ? p.missing.filter(r => !r.updated_at || new Date(r.updated_at).getTime() < fileInfo.time) : [];
@@ -304,9 +310,11 @@ function mount(el){
       ${p.change.length ? `<details open><summary class="note" style="cursor:pointer">Updated (${p.change.length})</summary>${p.change.slice(0, 80).map(x => `<p class="note" style="margin:2px 0">• ${esc(x.name)}: ${esc(x.diff.join(", "))}</p>`).join("")}${p.change.length > 80 ? `<p class="note">…and ${p.change.length - 80} more</p>` : ""}</details>` : ""}
       ${p.skip.length ? `<details><summary class="note" style="cursor:pointer;color:#b4231f">Skipped (${p.skip.length})</summary>${p.skip.slice(0, 60).map(x => `<p class="note" style="margin:2px 0">Row ${x.row} (${esc(x.name)}): ${esc(x.why)}</p>`).join("")}</details>` : ""}
       ${p.warn.length ? `<details><summary class="note" style="cursor:pointer;color:#8a5a00">Notes (${p.warn.length})</summary>${p.warn.slice(0, 80).map(x => `<p class="note" style="margin:2px 0">Row ${x.row} (${esc(x.name)}): ${esc(x.why)}</p>`).join("")}</details>` : ""}
+      ${p.levels.length ? `<details open><summary class="note" style="cursor:pointer;color:#06704f;font-weight:600">Approved level-ups kept (${p.levels.length}) – your sheet still has the old level, please update it</summary>${p.levels.map(x => `<p class="note" style="margin:2px 0">Row ${x.row} · ${esc(x.name)}: change ${esc(lvName(x.sheet))} to <b>${esc(lvName(x.app))}</b></p>`).join("")}</details>` : ""}
+      ${early ? `<label class="f" style="flex-direction:row;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="xsNext"> This is the register for ${esc(nt.name || "the next term")} – keep showing the ${esc(cur.name || "current term")} schedule until it ends</label>` : ""}
       ${p.missing.length ? `<label class="f" style="flex-direction:row;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="xsLeft"> ${p.missing.length} swimmer${p.missing.length === 1 ? " is" : "s are"} in the app but not in this register – mark them as left <span class="note" style="margin:0">(swimmers added or edited in the app after this file was saved are kept)</span></label>` : ""}
       ${p.add.length || p.change.length || p.missing.length ? `<button class="btn primary" id="xsApply" style="margin-top:12px">Apply changes</button>` : `<p class="note" style="margin-top:10px">The app already matches this sheet.</p>`}`;
-    const ap = pv.querySelector("#xsApply"); if (ap) ap.onclick = () => apply(p, !!(pv.querySelector("#xsLeft") || {}).checked, ap);
+    const ap = pv.querySelector("#xsApply"); if (ap) ap.onclick = () => { p.keepCurrent = !!(pv.querySelector("#xsNext") || {}).checked; apply(p, !!(pv.querySelector("#xsLeft") || {}).checked, ap); };
     const ss = pv.querySelector("#xsSheet"); if (ss) ss.onchange = () => show(cands, +ss.value);
   }
 }
