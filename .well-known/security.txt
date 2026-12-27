@@ -1,0 +1,4 @@
+Contact: mailto:ahmedmamot@gmail.com
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en, ar
+Canonical: https://vortex-academy-chi.vercel.app/.well-known/security.txt

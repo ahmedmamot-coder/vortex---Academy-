@@ -255,6 +255,7 @@ function renderTop(){
   $("#vCal")?.classList.toggle("hide", S.view !== "calendar");
   $("#vTrack")?.classList.toggle("hide", S.view !== "track");
   $("#vPlans")?.classList.toggle("hide", S.view !== "plans");
+  $("#vRenew")?.classList.toggle("hide", S.view !== "renewals");
 }
 function renderLevels(){
   if (!progLevels().includes(S.level)) S.level = progLevels()[0];
@@ -336,7 +337,7 @@ function renderOverview(){
     </tbody></table></div>`;
 }
 let rq = 0;
-function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; if (S.scoped !== scopeKey()) scopeKids(); renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else renderList(); }); }
+function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; if (S.scoped !== scopeKey()) scopeKids(); renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else if (S.view === "renewals") { if (window.VXRN) VXRN.render(); } else renderList(); }); }
 
 /* ---------- sheets ---------- */
 let closeHook = null;
@@ -771,7 +772,7 @@ function openKid(key){
     closeHook = null; closeSheet(); toast(`${kid.name} moved to ${coachName(to)}`); });
   if ($("#rmKid")) $("#rmKid").onclick = async () => { if (!confirm(`Remove ${kid.name} from the academy list? Past reports are kept.`)) return; await patch(P.kid(cid, id), { active:false }); closeHook = null; closeSheet(); toast(`${kid.name} removed`); };
   $("#pdfOne").onclick = async () => { await flush(); downloadPdfs([{ kid, r }], "single"); };
-  $("#sendOne") && ($("#sendOne").onclick = async () => { await flush(); if (!r.done) return toast("Mark the report done first"); closeHook = null; if (window.VXS) VXS.one(S.kids[key] || kid); });
+  $("#sendOne") && ($("#sendOne").onclick = async () => { await flush(); if (!r.done) return toast("Mark the report done first"); closeHook = null; if (window.VXWA) VXWA.one(S.kids[key] || kid); });
   $("#revBtn") && ($("#revBtn").onclick = async () => { if (r.reviewedAt) { r.reviewedAt = null; r.reviewedBy = null; } else { r.reviewedAt = Date.now(); r.reviewedBy = S.me.id; r.done = true; }
     dirty = true; await flush(); closeHook = null; closeSheet(); toast(r.reviewedAt ? "Marked reviewed" : "Review removed"); });
   $("#doneBtn").onclick = async () => { r.done = true; dirty = true; await flush(); const nk = nextKid(); closeHook = null; closeSheet(); if (nk) openKid(`${nk.cid}/${nk.id}`); else toast("All done for this level"); };
@@ -873,7 +874,7 @@ $("#mgBar").addEventListener("click", e => { const b = e.target.closest("[data-v
 $("#coachSel").onchange = e => { S.coachSel = e.target.value; ls.set("vx_cf", S.coachSel); render(); };
 $("#wPrev").onclick = () => changeWeek(-1); $("#wNext").onclick = () => changeWeek(1);
 $("#meBtn").onclick = askName; $("#progBtn") && ($("#progBtn").onclick = () => pickProgram(true)); $("#teamBtn").onclick = () => adminSheet("people");
-$("#addBtn").onclick = addKids; $("#deckBtn") && ($("#deckBtn").onclick = () => { S.view = "deck"; render(); window.scrollTo(0, 0); }); $("#calBtn") && ($("#calBtn").onclick = () => { S.view = "calendar"; render(); window.scrollTo(0, 0); }); $("#notesBtn").onclick = groupNotes; $("#attBtn").onclick = attendance; $("#dlAllBtn").onclick = downloadAll; $("#sendBtn").onclick = () => { if (window.VXS) VXS.list(); };
+$("#addBtn").onclick = addKids; $("#deckBtn") && ($("#deckBtn").onclick = () => { S.view = "deck"; render(); window.scrollTo(0, 0); }); $("#calBtn") && ($("#calBtn").onclick = () => { S.view = "calendar"; render(); window.scrollTo(0, 0); }); $("#notesBtn").onclick = groupNotes; $("#attBtn").onclick = attendance; $("#dlAllBtn").onclick = downloadAll; $("#sendBtn").onclick = () => { if (window.VXWA) VXWA.list(); };
 
 window.VX = { campOf, currentCamp, periodOfWeek, periodOn, kidsForWeek, termKids, teaches, kidCoaches, sessionIsMine, allRows, setProgram, pickProgram, allCoachIds, myProgs, S, sb, esc, openSheet, closeSheet, head, toast, mgmt, coachName, ageOf, fmtTime, timeVal, fromIso, iso, sundayOf, weekLabel, MON, DAYS, norm, visibleCoachIds, toRep, downloadPdfs, pdfFile, reportData, levelKids: n => n ? kidsInLevel(n) : allLevelKids(), deliver, render, groupOf, loadBase, reportOf,
   saveAtt: async (kid, i, v) => { const r = getReport(kid); r.abs = Array.isArray(r.abs) ? r.abs : [0,0,0,0,0,0,0]; r.att[i] = v === "P" || v === true ? 1 : 0; r.abs[i] = v === "A" ? 1 : 0; if (!r.attTotal && sessCount(kid)) r.attTotal = String(sessCount(kid)); r.updatedAt = Date.now(); r.updatedBy = S.me.id; await put(P.report(kid.cid, kid.id), r); },

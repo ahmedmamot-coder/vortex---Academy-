@@ -137,5 +137,5 @@ async function list(keep){
   });
   draw();
 }
-window.VXS = { one, list, numbers, message };
+window.VXWA = { one, list, numbers, message };
 })();
