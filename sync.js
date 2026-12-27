@@ -147,7 +147,10 @@ function readSheet(aoa){
   return out;
 }
 
-async function plan(items){
+/* The term in the kids' register file name, e.g. "TERM 2 2027 (3Jan-25Mar 2027).xlsx" gives "Term 2 2027" */
+const fileTerm = f => { const m = str(f).match(/\bterm[\s_-]*(\d+)(?:[\s_-]+(20\d\d))?/i); return m ? `Term ${m[1]}${m[2] ? " " + m[2] : ""}` : ""; };
+
+async function plan(items, file){
   const V = X(), { rows, cm } = await fetchAll(false);
   const byId = {}, byKey = {}; rows.forEach(r => { byId[r.id] = r; byKey[V.norm(r.name) + "|" + (r.dob || "")] = r; byKey[V.norm(r.name) + "|"] = byKey[V.norm(r.name) + "|"] || r; });
   const cmap = {}; V.allCoachIds().forEach(id => { cmap[V.norm(short(V.coachName(id)))] = id; });
@@ -183,8 +186,8 @@ async function plan(items){
     const rec = { program: prog, name: it.name, first_name: pick("first", it.first), family_name: pick("family", it.family), dob: it.dob || (ex ? ex.dob : null), level: it.level || (ex ? ex.level : 1), coach_id: cid, sessions,
       start_date: it.start || (ex ? ex.start_date : null), reg_status: it.status ? tcase(it.status) : (ex ? ex.reg_status : null), is_new: it.isNew ? it.isNew.startsWith("n") : (ex ? ex.is_new : null),
       gender: adult ? (gd || (ex && ex.gender) || sex || null) : pick("gender", it.gender), nationality: adult ? (nat || (ex && ex.nationality) || null) : pick("nat", it.nationality), sibling: pick("sib", it.sibling), kit: pick("kit", it.kit), from_term: pick("from", it.from), notes: pick("notes", it.notes),
-      term: it.term || (ex ? ex.term : (V.S.term || {}).name || null), active: keep && it.active };
-    if (it.paid !== undefined && (has.paid || adult)) rec.paid = it.paid; else if (ex) rec.paid = ex.paid ?? null;
+      term: it.term || (!adult && keep && fileTerm(file)) || (ex ? ex.term : (V.S.term || {}).name || null), active: keep && it.active };
+    if (it.paid !== undefined && (has.paid || adult)) rec.paid = it.paid; else if (ex) rec.paid = V.norm(ex.term || "") === V.norm(rec.term || "") ? ex.paid ?? null : null; // a new term starts with no payment
     if (adult) { rec.extra = hasExtra ? (Object.keys(it.extra).length ? it.extra : null) : (ex ? ex.extra ?? null : null); rec.paid_classes = it.total != null ? Math.round(it.total) : (ex ? ex.paid_classes ?? null : null); }
     const c0 = ex ? cm[ex.id] || {} : {};
     const con = { phones: has.p1 || has.p2 ? it.phones : c0.phones || [], email: has.e1 ? it.email || null : c0.email || null, email2: has.e2 ? it.email2 || null : c0.email2 || null, qid: has.qid ? it.qid || null : c0.qid || null };
@@ -289,7 +292,7 @@ function mount(el){
   async function show(cands, ci){
     const pv = el.querySelector("#xsPrev"), items = cands[ci].it;
     pv.innerHTML = `<p class="note">Comparing with the app…</p>`;
-    let p; try { p = await plan(items); } catch (er) { pv.innerHTML = `<p class="note">Couldn't compare with the app: ${esc(er.message || "")}</p>`; return; }
+    let p; try { p = await plan(items, fileInfo.name); } catch (er) { pv.innerHTML = `<p class="note">Couldn't compare with the app: ${esc(er.message || "")}</p>`; return; }
     p.file = fileInfo.name;
     const other = Object.values(PROGS).find(P => P.id !== PG() && ({ ladies: /ladies/i, men: /male adult|\bmen\b/i, kids: /^$/ })[P.id].test(fileInfo.name + " " + cands[ci].n));
     const full = items.length >= 0.5 * p.rows.filter(r => r.active !== false).length;
