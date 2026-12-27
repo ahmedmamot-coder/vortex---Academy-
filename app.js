@@ -240,7 +240,7 @@ function renderTop(){
   $("#meName").textContent = nm || "Set your name";
   $("#meInit").textContent = nm ? nm.replace(/^coach\s+/i,"").trim().charAt(0).toUpperCase() : "?";
   const t = S.me.role === "coach" ? "Coach" : "x"; $("#meRole").textContent = S.me.role ? S.me.role[0].toUpperCase() + S.me.role.slice(1) : ""; $("#meRole").className = "role" + (t !== "Coach" ? " mg" : "");
-  $("#mgBar").classList.toggle("hide", !mgmt());  $("#sendBtn").classList.toggle("hide", !S.me.admin);
+  $("#mgBar").classList.toggle("hide", !mgmt());  $("#sendBtn").classList.toggle("hide", !mgmt());
   $("#teamLbl").textContent = S.me.admin ? "Admin settings" : "Team";
   if (mgmt()) {
     document.querySelectorAll("#mgBar [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === S.view));
@@ -733,8 +733,7 @@ function openKid(key){
   </div>
   <div class="sh-foot">
     <button class="btn" id="pdfOne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>PDF</button>
-    ${S.me.admin ? `<button class="btn" id="sendOne" aria-label="Send to parent">Send</button>` : ""}
-    ${mgmt() ? `<button class="btn" id="revBtn">${r.reviewedAt ? "Undo review" : "Mark reviewed"}</button>` : ""}
+    ${mgmt() ? `<button class="btn" id="sendOne" aria-label="Send to parent">Send</button><button class="btn" id="revBtn">${r.reviewedAt ? "Undo review" : "Mark reviewed"}</button>` : ""}
     <button class="btn" id="profBtn">Profile</button>
     <span class="sp"></span>
     <button class="btn primary" id="doneBtn">${nextKid() ? "Mark done & next swimmer" : "Mark done"}</button>
