@@ -122,6 +122,8 @@ async function allRows(make, key){
     out.push(...(data || [])); if (!data || data.length < size) return { data: out, error: null };
   }
 }
+/* Coaches read through views without payment, fee or renewal details; the tables themselves are management only */
+const tableFor = t => mgmt() ? t : t + "_for_coach";
 function fail(e){ console.error(e); toast(e && e.message && /row-level|permission/i.test(e.message) ? "Not saved – you don't have access to change this" : "Not saved – check your connection and try again"); throw e; }
 async function write(path, data, partial){
   const p = path.split("/");
@@ -132,7 +134,8 @@ async function write(path, data, partial){
   }
   if (p[0] === "coaches" && p[2] === "kids") {
     const cid = p[1], id = p[3], out = kidOut(data);
-    const { data: row, error } = partial ? await sb.from("acad_swimmers").update({ ...out, updated_at: new Date().toISOString() }).eq("id", id).select().single()
+    const { data: row, error } = !mgmt() ? await sb.rpc("acad_coach_save_swimmer", { p: partial ? { ...out, id } : { ...out, id, coach_id: cid, program: S.program } })
+                                 : partial ? await sb.from("acad_swimmers").update({ ...out, updated_at: new Date().toISOString() }).eq("id", id).select().single()
                                          : await sb.from("acad_swimmers").upsert({ id, coach_id: cid, program: S.program, ...out, updated_at: new Date().toISOString() }).select().single();
     if (error) fail(error);
     for (const k of Object.keys(S.allKids)) if (k.endsWith("/" + id)) delete S.allKids[k];
@@ -191,8 +194,8 @@ const reportOf = kid => S.reports[`${kid.cid}/${S.week}__${kid.id}`] || Object.e
 /* ---------- loading ---------- */
 async function loadBase(){
   const [c, k, st, se, cb] = await Promise.all([
-    sb.from("acad_coaches").select("*"), allRows(() => sb.from("acad_swimmers").select("*")),
-    sb.from("acad_staff").select("*"), sb.from("acad_settings").select("*"), allRows(() => sb.from("acad_camp_bookings").select("*")) ]);
+    sb.from("acad_coaches").select("*"), allRows(() => sb.from(tableFor("acad_swimmers")).select("*")),
+    sb.from("acad_staff").select("*"), sb.from("acad_settings").select("*"), allRows(() => sb.from(tableFor("acad_camp_bookings")).select("*")) ]);
   const err = c.error || k.error || st.error || se.error || cb.error; if (err) { setStatus(err); throw err; }
   S.coaches = {}; c.data.forEach(r => { S.coaches[r.id] = { displayName: r.display_name, userId: r.user_id, placeholder: !r.user_id, partTime: !!r.part_time, classMinutes: r.class_minutes || 40, programs: r.programs || ["kids"] }; }); buildCoachNames();
   se.data.forEach(r => { if (r.key === "term") S.baseTerm = r.value; if (r.key === "next_term") S.nextTerm = r.value; if (r.key === "camps") S.campList = r.value || []; }); setTerms();
@@ -895,7 +898,7 @@ function askName(){
   $("#npGo").onclick = async () => { const a = $("#np1").value, b = $("#np2").value;
     if (a.length < 8) return toast("Use at least 8 characters"); if (a !== b) return toast("The two passwords don't match");
     const { error } = await sb.auth.updateUser({ password: a }); if (error) return toast(error.message); closeSheet(); toast("Password changed"); };
-  $("#soGo").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $("#soGo").onclick = async () => { if (window.VXN) await VXN.forget(); await sb.auth.signOut(); location.reload(); };
 }
 
 function showLogin(msg, signedIn){
@@ -925,7 +928,7 @@ function showLogin(msg, signedIn){
       <button class="linkbtn" type="button" id="sb">Back to sign in</button>
     </form>`;
   const wire = () => {
-    $("#lo") && ($("#lo").onclick = async () => { await sb.auth.signOut(); location.reload(); });
+    $("#lo") && ($("#lo").onclick = async () => { if (window.VXN) await VXN.forget(); await sb.auth.signOut(); location.reload(); });
     $("#ls") && ($("#ls").onclick = () => { el.innerHTML = setup(); wire(); });
     $("#sb") && ($("#sb").onclick = () => { el.innerHTML = login(); wire(); });
     $("#lf") && ($("#lf").onsubmit = async e => { e.preventDefault(); const b = $("#lb"); b.disabled = true; b.textContent = "Signing in…";
