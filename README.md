@@ -12,3 +12,8 @@ Open the site → "First-time setup for the academy admin" → enter the one-tim
 Then: Admin settings → Logo & mascots (upload logo + 5 mascots) and People & logins (create coach logins).
 
 Last deployed: 12 Oct 2026 – shared coaches and report notifications.
+
+## Phone alerts
+Alerts reach a phone with the app closed: `acad_notifications` → a database job every minute → the `acad-push` function → the browser's push service → `sw.js`.
+The database part is in `supabase/migrations/`, the function in `supabase/functions/acad-push/` (deploy it with JWT verification off).
+Each person turns alerts on once per device, under the bell. On an iPhone the app must first be added to the Home Screen.
