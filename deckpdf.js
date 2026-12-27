@@ -63,7 +63,7 @@ async function build(mode, day, list){
           fill(LVC[(e.kid.level - 1) % LVC.length]); doc.roundedRect(x + 7, ry + 5, 24, 11, 5.5, 5.5, "F");
           font("bold", 6.3, "#FFFFFF"); txt(L.code || "", x + 19, ry + 12.6, { align: "center" });
           font("bold", 7.6, INK); txt(fit(e.kid.name, CW - 66), x + 36, ry + 11);
-          font("normal", 6.3, GREY); txt(fit([V.ageOf(e.kid) && "Age " + V.ageOf(e.kid), e.lane && c.showLane && "Lane " + e.lane].filter(Boolean).join(" · "), CW - 66), x + 36, ry + 18.5);
+          font("normal", 6.3, GREY); txt(fit([e.kid.makeup && "Make-up", V.ageOf(e.kid) && "Age " + V.ageOf(e.kid), e.lane && c.showLane && "Lane " + e.lane].filter(Boolean).join(" · "), CW - 66), x + 36, ry + 18.5);
           doc.setDrawColor(LINE); doc.setLineWidth(0.6); doc.rect(x + CW - 18, ry + 5, 10, 10, "S");
         });
         if (!n) { font("normal", 7, GREY); txt("No swimmers", x + 9, y + HEADH + 16); }

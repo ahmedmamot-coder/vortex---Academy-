@@ -64,7 +64,7 @@ let built = "";
 const go = v => { const V = X(); V.S.view = v; V.render(); window.scrollTo(0, 0); };
 const click = id => { const b = document.getElementById(id); if (b) b.click(); };
 function more(){
-  const V = X(), items = [["Lesson plans", () => go("plans")], ["Coaches overview", () => go("overview")], ["Timesheets", () => go("timesheet")], ["Register a swimmer", () => click("regBtn")], ["Admin settings / Team", () => click("teamBtn")], ["My account", () => click("meBtn")]];
+  const V = X(), items = [["Free places & make-ups", () => go("places")], ["Lesson plans", () => go("plans")], ["Coaches overview", () => go("overview")], ["Timesheets", () => go("timesheet")], ["Register a swimmer", () => click("regBtn")], ["Admin settings / Team", () => click("teamBtn")], ["My account", () => click("meBtn")]];
   V.openSheet(`${V.head("More", "Vortex Swimming Academy")}<div class="sh-body mmenu">${items.map((it, i) => `<button class="btn" data-mi="${i}">${it[0]}</button>`).join("")}</div>`, true);
   document.querySelectorAll("[data-mi]").forEach(b => b.onclick = () => { V.closeSheet(); setTimeout(items[+b.dataset.mi][1], 30); });
 }
@@ -79,7 +79,7 @@ function build(){
     nav.querySelectorAll("[data-nv]").forEach(b => b.onclick = () => { const v = b.dataset.nv;
       if (v === "more") return more(); if (v === "submit") { go("swimmers"); return setTimeout(() => click("subBtn"), 60); } if (v === "me") return click("meBtn"); go(v); });
   }
-  nav.querySelectorAll("[data-nv]").forEach(b => b.setAttribute("aria-current", String(b.dataset.nv === V.S.view || (b.dataset.nv === "more" && ["overview", "timesheet", "plans"].includes(V.S.view)))));
+  nav.querySelectorAll("[data-nv]").forEach(b => b.setAttribute("aria-current", String(b.dataset.nv === V.S.view || (b.dataset.nv === "more" && ["overview", "timesheet", "plans", "places"].includes(V.S.view)))));
 }
 function label(){
   document.querySelectorAll(".ov table").forEach(t => { const th = [...t.querySelectorAll("thead th")].map(x => x.textContent.trim()); if (!th.length) return;
