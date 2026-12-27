@@ -14,9 +14,7 @@
 <link rel="icon" type="image/png" href="https://qhrpwiakobgcxfmcoyfg.supabase.co/storage/v1/object/public/acad-assets/logo.png">
 <link rel="apple-touch-icon" href="https://qhrpwiakobgcxfmcoyfg.supabase.co/storage/v1/object/public/acad-assets/logo.png">
 <title>Vortex Swimming Academy</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts/poppins.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -32,7 +30,7 @@
 <nav class="levels" aria-label="Levels"><div class="groups" id="groups" role="group" aria-label="Programme"></div><div class="levels-in" id="levels"></div></nav>
 <main id="main">
   <div class="bar hide" id="mgBar">
-    <div class="seg" role="group" aria-label="View"><button data-view="swimmers" aria-pressed="true">Swimmers</button><button data-view="overview" aria-pressed="false">Coaches overview</button><button data-view="track" aria-pressed="false">Tracking</button><button data-view="plans" aria-pressed="false">Lesson plans</button><button data-view="deck" aria-pressed="false">Decksheets</button><button data-view="calendar" aria-pressed="false">Calendar</button><button data-view="timesheet" aria-pressed="false">Timesheets</button></div>
+    <div class="seg" role="group" aria-label="View"><button data-view="swimmers" aria-pressed="true">Swimmers</button><button data-view="overview" aria-pressed="false">Coaches overview</button><button data-view="track" aria-pressed="false">Tracking</button><button data-view="plans" aria-pressed="false">Lesson plans</button><button data-view="deck" aria-pressed="false">Decksheets</button><button data-view="calendar" aria-pressed="false">Calendar</button><button data-view="timesheet" aria-pressed="false">Timesheets</button><button data-view="renewals" aria-pressed="false">Renewals</button></div>
     <select class="sel" id="coachSel" aria-label="Coach"></select>
     <div class="tools"><button class="btn primary" id="regBtn">+ Register swimmer</button><button class="btn" id="teamBtn" aria-label="Team and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg><span id="teamLbl">Team</span></button></div>
   </div>
@@ -62,13 +60,14 @@
   <section id="vCal" class="hide"></section>
   <section id="vTrack" class="hide"></section>
   <section id="vPlans" class="hide"></section>
+  <section id="vRenew" class="hide"></section>
 </main>
 <div id="layer"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/vendor/supabase-js-2.121.0.js"></script>
+<script src="/vendor/jspdf-4.2.1.js"></script>
+<script src="/vendor/jszip-3.10.1.js"></script>
+<script src="/vendor/xlsx-0.18.5.js"></script>
 <script src="/config.js"></script>
 <script src="/assets.js"></script>
 <script src="/levels.js"></script>
@@ -86,5 +85,6 @@
 <script src="/notify.js"></script>
 <script src="/plans.js"></script>
 <script src="/register.js"></script>
+<script src="/renewals.js"></script>
 </body>
 </html>

@@ -255,6 +255,7 @@ function renderTop(){
   $("#vCal")?.classList.toggle("hide", S.view !== "calendar");
   $("#vTrack")?.classList.toggle("hide", S.view !== "track");
   $("#vPlans")?.classList.toggle("hide", S.view !== "plans");
+  $("#vRenew")?.classList.toggle("hide", S.view !== "renewals");
 }
 function renderLevels(){
   if (!progLevels().includes(S.level)) S.level = progLevels()[0];
@@ -336,7 +337,7 @@ function renderOverview(){
     </tbody></table></div>`;
 }
 let rq = 0;
-function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; if (S.scoped !== scopeKey()) scopeKids(); renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else renderList(); }); }
+function render(){ if (S.blocked || rq) return; rq = requestAnimationFrame(() => { rq = 0; if (S.blocked) return; if (S.scoped !== scopeKey()) scopeKids(); renderTop(); renderLevels(); if (window.VXT) VXT.after(); if (S.view === "overview") renderOverview(); else if (S.view === "timesheet") { if (window.VXP) VXP.renderTimesheet(); } else if (S.view === "deck") { if (window.VXD) VXD.render(); } else if (S.view === "calendar") { if (window.VXC) VXC.render(); } else if (S.view === "track") { if (window.VXT) VXT.render(); } else if (S.view === "plans") { if (window.VXL) VXL.render(); } else if (S.view === "renewals") { if (window.VXRN) VXRN.render(); } else renderList(); }); }
 
 /* ---------- sheets ---------- */
 let closeHook = null;
