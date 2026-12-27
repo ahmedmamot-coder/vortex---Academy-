@@ -123,7 +123,7 @@ async function allRows(make, key){
   }
 }
 /* Coaches read through views without payment, fee or renewal details; the tables themselves are management only */
-const tableFor = t => mgmt() ? t : t + "_coach";
+const tableFor = t => mgmt() ? t : t + "_for_coach";
 function fail(e){ console.error(e); toast(e && e.message && /row-level|permission/i.test(e.message) ? "Not saved – you don't have access to change this" : "Not saved – check your connection and try again"); throw e; }
 async function write(path, data, partial){
   const p = path.split("/");

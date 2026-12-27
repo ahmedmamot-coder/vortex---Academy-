@@ -1,12 +1,12 @@
 -- Coaches read swimmers through views that leave out payment, fee and renewal details. Additive: run before the app update.
-create or replace view public.acad_swimmers_coach with (security_barrier = true) as
+create or replace view public.acad_swimmers_for_coach with (security_barrier = true) as
   select id, coach_id, program, name, dob, age, level, sessions, group_note, pt_type, active, last, start_date, created_at, updated_at
   from public.acad_swimmers s
   where s.coach_id = any ((select public.acad_my_coach_ids())::text[])
      or public.acad_session_coaches(s.sessions) && (select public.acad_my_coach_names())
      or s.id = any ((select public.acad_my_camp_swimmers())::text[]);
 
-create or replace view public.acad_camp_bookings_coach with (security_barrier = true) as
+create or replace view public.acad_camp_bookings_for_coach with (security_barrier = true) as
   select id, camp_id, swimmer_id, sessions, status, created_at, updated_at
   from public.acad_camp_bookings b
   where public.acad_session_coaches(b.sessions) && (select public.acad_my_coach_names());
@@ -17,8 +17,8 @@ create or replace view public.acad_term_schedules_coach with (security_barrier =
   where t.coach_id = any ((select public.acad_my_coach_ids())::text[])
      or public.acad_session_coaches(t.sessions) && (select public.acad_my_coach_names());
 
-revoke all on public.acad_swimmers_coach, public.acad_camp_bookings_coach, public.acad_term_schedules_coach from public, anon, authenticated;
-grant select on public.acad_swimmers_coach, public.acad_camp_bookings_coach, public.acad_term_schedules_coach to authenticated;
+revoke all on public.acad_swimmers_for_coach, public.acad_camp_bookings_for_coach, public.acad_term_schedules_coach from public, anon, authenticated;
+grant select on public.acad_swimmers_for_coach, public.acad_camp_bookings_for_coach, public.acad_term_schedules_coach to authenticated;
 
 create or replace function public.acad_owns_swimmer(sid text) returns boolean
 language sql stable security definer set search_path to 'public' as $$
@@ -44,7 +44,7 @@ begin
     if not coalesce(safe->>'coach_id' = any(mine), false) then raise exception 'permission denied'; end if;
     perform acad__upsert('acad_swimmers', 'id', safe || jsonb_build_object('id', sid, 'updated_at', now()));
   end if;
-  select to_jsonb(v) into out from acad_swimmers_coach v where v.id = sid;
+  select to_jsonb(v) into out from acad_swimmers_for_coach v where v.id = sid;
   return out;
 end $$;
 revoke all on function public.acad_coach_save_swimmer(jsonb), public.acad_owns_swimmer(text) from public, anon;
