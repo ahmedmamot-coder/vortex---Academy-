@@ -27,7 +27,7 @@ async function open(key){
   const reports = rep.data || [], tr = term(), start = kid.startDate || tr.start, today = V.iso(new Date());
   const attended = [];
   reports.forEach(r => (r.data && r.data.att || []).forEach((a, i) => { if (!a) return;
-    const cb = Object.values(V.S.camps).map(m => m[kid.id]).filter(Boolean).flatMap(b => b.sessions || []).filter(x => x.week === r.week), s = (V.campOf(r.week) ? cb : kid.sessions || []).find(x => x.day === V.DAYS[i]); attended.push({ date: addDays(r.week, i), time: s ? V.fmtTime(s.time) : "" }); }));
+    const cb = Object.values(V.S.camps).map(m => m[kid.id]).filter(Boolean).flatMap(b => b.sessions || []).filter(x => x.week === r.week), s = (V.campOf(r.week) ? cb : V.sessionsIn(kid.id, r.week, kid.sessions)).find(x => x.day === V.DAYS[i]); attended.push({ date: addDays(r.week, i), time: s ? V.fmtTime(s.time) : "" }); }));
   attended.sort((a, b) => a.date < b.date ? 1 : -1);
   const booked = datesFor(kid, start, tr.end).length, soFar = datesFor(kid, start, tr.end && tr.end < today ? tr.end : today).length;
   const row = (k, v) => `<div class="as"><span class="note" style="flex:0 0 120px;margin:0">${k}</span><span>${v}</span></div>`;
@@ -98,7 +98,7 @@ function classesFor(id, from, to, reps){
   const V = X(), today = V.iso(new Date()), byWk = {}, out = []; // term and camp weeks have different schedules
   for (let d = V.fromIso(from), e = V.fromIso(to); d <= e; d.setDate(d.getDate() + 1)) {
     const ds = V.iso(d), wk = V.iso(V.sundayOf(d)), di = d.getDay();
-    const sk = V.campOf(wk) ? wk : "term"; byWk[sk] = byWk[sk] || slotsFor(id, V.kidsForWeek(wk));
+    const sk = V.schedKey(wk); byWk[sk] = byWk[sk] || slotsFor(id, V.kidsForWeek(wk));
     byWk[sk].filter(s => s.day === WD[di]).forEach(s => {
       const kids = s.kids.filter(k => k.camp || !k.startDate || k.startDate <= ds); if (!kids.length) return;
       const att = kids.filter(k => { const r = reps[k.id + "|" + wk]; return r && r[di]; }).length;

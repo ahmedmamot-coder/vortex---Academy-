@@ -16,7 +16,7 @@ const ymd = d => X().iso(d);
 function term(){ const V = X(), ps = V.S.terms.concat(V.S.campList.filter(c => c.program === V.S.program)).sort((a, b) => a.start.localeCompare(b.start)); if (!ps.length) return { start: "", end: "", name: "Term", open: true };
   const l = ps[ps.length - 1]; return { start: ps[0].start, end: ps.map(p => p.end || p.start).sort().pop(), open: !l.end, name: ps.map(p => p.name).join(" · "), list: ps }; }
 let memo = {}; const weekKids = wk => memo[wk] || (memo[wk] = Object.values(X().kidsForWeek(wk)));
-function monthKids(){ const V = X(), [y, m] = C.month.split("-").map(Number), by = {}, last = new Date(y, m, 0); for (let d = V.sundayOf(new Date(y, m - 1, 1)); d <= last; d.setDate(d.getDate() + 7)) { const wk = ymd(d); if (V.periodOfWeek(wk) || !V.S.terms.length) kidsInScope(wk).forEach((k, i) => { by[k.id + "|" + k.cid + (k.camp ? wk : "")] = k; }); } return Object.values(by); }
+function monthKids(){ const V = X(), [y, m] = C.month.split("-").map(Number), by = {}, last = new Date(y, m, 0); for (let d = V.sundayOf(new Date(y, m - 1, 1)); d <= last; d.setDate(d.getDate() + 7)) { const wk = ymd(d); if (V.periodOfWeek(wk) || !V.S.terms.length) kidsInScope(wk).forEach((k, i) => { by[k.id + "|" + k.cid + (k.camp || k.kept ? V.schedKey(wk) : "")] = k; }); } return Object.values(by); }
 function kidsInScope(wk){ const V = X(), mg = V.mgmt(); return weekKids(wk).filter(k => k.active !== false && (mg || V.teaches(k, V.S.me.coachId))); }
 function classesOn(ds){
   const V = X(), d = V.fromIso(ds), day = WD[d.getDay()], wk = ymd(V.sundayOf(d)), di = d.getDay(), cls = {};
