@@ -342,7 +342,7 @@ function renderList(){
   const otherHtml = elsewhere.length ? `<div class="slot"><b>${campOf(S.week) ? "Not in the camp this week" : keptOf(S.week) ? "Not in this term's schedule" : "Found in other programs"}</b><span>${campOf(S.week) || keptOf(S.week) ? "Tap to open the profile" : "Tap to switch program and open"}</span></div>` +
     elsewhere.map(([key, k], i) => rowHtml(k, i, [`<b style="color:${PROGS[kidProg(k)].color}">${esc(PROGS[kidProg(k)].name)}</b>`, esc(coachName(k.cid)), esc(LEVELS[k.level-1].short), esc(groupOf(k))].filter(Boolean).join(" · ")).replace('class="row"', `class="row" data-prog="${kidProg(k)}"`)).join("") : "";
   if (!ks.length && otherHtml) { $("#list").innerHTML = `<div class="empty" style="padding:14px"><b>Not in ${esc(PROGS[S.program].name)}</b></div>` + otherHtml; return; }
-  if (!ks.length) { $("#list").innerHTML = `<div class="empty"><b>${searching ? "No swimmer by that name" : S.day !== "all" ? `No ${S.allLv ? "" : L.short + " "}swimmers on ${S.day}` : "No swimmers in this level yet"}</b>${searching || S.day !== "all" ? "" : mgmt() && S.coachSel==="all" ? "Import the term sheet in Admin settings, or add swimmers." : "Add your group once – they'll be here every week."}</div>`; return; }
+  if (!ks.length) { $("#list").innerHTML = `<div class="empty"><b>${searching ? "No swimmer by that name" : S.day !== "all" ? `No ${S.allLv ? "" : L.short + " "}swimmers on ${S.day}` : campOf(S.week) ? "No camp swimmers here this week" : "No swimmers in this level yet"}</b>${searching || S.day !== "all" ? "" : campOf(S.week) ? `This is a ${esc(campOf(S.week).name)} week, so only swimmers booked for it are shown. Term swimmers are in the term's own weeks.` : mgmt() && S.coachSel==="all" ? "Import the term sheet in Admin settings, or add swimmers." : "Add your group once – they'll be here every week."}</div>`; return; }
   const base = k => [k.ptType && `${esc(k.ptType)} PT`, (showCoach || (searching && mgmt())) && esc(coachName(k.cid)), (searching || S.allLv) && esc(LEVELS[k.level-1].short), ageOf(k) && `Age ${esc(ageOf(k))}`].filter(Boolean);
   if (S.day === "all" || searching) {
     $("#list").innerHTML = ks.map((k,i) => rowHtml(k, i, [...base(k), esc(groupOf(k))].filter(Boolean).join(" · "))).join("") + otherHtml;
@@ -953,6 +953,7 @@ function showLogin(msg, signedIn){
       ${signedIn ? `<button class="btn primary" type="button" id="lo">Sign in with another account</button>` : `
       <label class="f">Email<input class="inp" id="le" type="email" autocomplete="username" required></label>
       <label class="f">Password<input class="inp" id="lp" type="password" autocomplete="current-password" required></label>
+      <p class="auth-msg hide" id="lm" role="alert"></p>
       <button class="btn primary" type="submit" id="lb">Sign in</button>
       <button class="linkbtn" type="button" id="ls">First-time setup for the academy admin</button>`}
     </form>`;
@@ -972,9 +973,10 @@ function showLogin(msg, signedIn){
     $("#lo") && ($("#lo").onclick = async () => { if (window.VXN) await VXN.forget(); await sb.auth.signOut(); location.reload(); });
     $("#ls") && ($("#ls").onclick = () => { el.innerHTML = setup(); wire(); });
     $("#sb") && ($("#sb").onclick = () => { el.innerHTML = login(); wire(); });
-    $("#lf") && ($("#lf").onsubmit = async e => { e.preventDefault(); const b = $("#lb"); b.disabled = true; b.textContent = "Signing in…";
+    $("#lf") && ($("#lf").onsubmit = async e => { e.preventDefault(); const b = $("#lb"); b.disabled = true; b.textContent = "Signing in…"; $("#lm").classList.add("hide");
       const { error } = await sb.auth.signInWithPassword({ email: $("#le").value.trim(), password: $("#lp").value });
-      if (error) { b.disabled = false; b.textContent = "Sign in"; toast(/invalid/i.test(error.message) ? "Email or password is not correct" : error.message); return; }
+      if (error) { b.disabled = false; b.textContent = "Sign in"; const m = $("#lm"); m.classList.remove("hide");
+        m.textContent = /invalid/i.test(error.message) ? "Email or password is not correct. This login is shared with the Vortex club app: if your password was changed there, use the new one here too. If you don't have it, ask an academy admin to set a new password." : error.message; return; }
       location.reload(); });
     $("#sf") && ($("#sf").onsubmit = async e => { e.preventDefault(); const email = $("#se").value.trim(), password = $("#sp").value;
       try { const out = await adminCall("bootstrap", { code: $("#sc").value.trim(), name: $("#sn").value.trim(), email, password });
