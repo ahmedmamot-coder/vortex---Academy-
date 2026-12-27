@@ -1,4 +1,4 @@
-/* Send reports to parents on WhatsApp: opens the parent's chat with the report written out, and shares the PDF. Management only. Uses window.VX. */
+/* Send reports to parents on WhatsApp: opens the parent's chat with the report written out, and shares the PDF. Admins only. Uses window.VX. */
 (() => {
 const X = () => window.VX;
 const STAGE = ["Introduced", "Developing", "Consistent", "Mastered"];
@@ -55,7 +55,7 @@ const when = t => { const d = new Date(t); return `${d.getDate()} ${X().MON[d.ge
 /* ---------- one swimmer ---------- */
 async function one(kid, back){
   const V = X(), esc = V.esc, week = V.S.week, r = V.reportOf(kid);
-  if (!V.mgmt()) return;
+  if (!V.S.me.admin) return;
   if (!r || !r.done) return V.toast("Mark the report done first");
   const L = LEVELS[r.level - 1];
   V.openSheet(`${V.head(`Send ${kid.name}'s report`, `${V.weekLabel(week)} · ${L.short}`, r.level)}<div class="sh-body">
@@ -97,7 +97,7 @@ async function one(kid, back){
 const F = { scope: "", show: "todo", rev: false };
 async function list(keep){
   const V = X(), esc = V.esc, S = V.S, week = S.week, L = LEVELS[S.level - 1];
-  if (!V.mgmt()) return;
+  if (!V.S.me.admin) return;
   if (!keep) { F.scope = S.allLv ? "all" : "level"; F.show = "todo"; F.rev = false; }
   const who = S.coachSel === "all" ? "all coaches" : V.coachName(S.coachSel);
   V.openSheet(`${V.head("Send to parents", `${V.weekLabel(week)} · ${who}${S.day !== "all" ? ` · ${S.day} only` : ""}`, S.level)}<div class="sh-body"><div class="box">
