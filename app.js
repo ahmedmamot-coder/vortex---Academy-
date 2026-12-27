@@ -280,7 +280,7 @@ function renderTop(){
   $("#meName").textContent = nm || "Set your name";
   $("#meInit").textContent = nm ? nm.replace(/^coach\s+/i,"").trim().charAt(0).toUpperCase() : "?";
   const t = S.me.role === "coach" ? "Coach" : "x"; $("#meRole").textContent = S.me.role ? S.me.role[0].toUpperCase() + S.me.role.slice(1) : ""; $("#meRole").className = "role" + (t !== "Coach" ? " mg" : "");
-  $("#mgBar").classList.toggle("hide", !mgmt());
+  $("#mgBar").classList.toggle("hide", !mgmt());  $("#sendBtn").classList.toggle("hide", !mgmt());
   $("#teamLbl").textContent = S.me.admin ? "Admin settings" : "Team";
   if (mgmt()) {
     document.querySelectorAll("#mgBar [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === S.view));
@@ -775,7 +775,7 @@ function openKid(key){
   </div>
   <div class="sh-foot">
     <button class="btn" id="pdfOne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>PDF</button>
-    ${mgmt() ? `<button class="btn" id="revBtn">${r.reviewedAt ? "Undo review" : "Mark reviewed"}</button>` : ""}
+    ${mgmt() ? `<button class="btn" id="sendOne" aria-label="Send to parent">Send</button><button class="btn" id="revBtn">${r.reviewedAt ? "Undo review" : "Mark reviewed"}</button>` : ""}
     <button class="btn" id="profBtn">Profile</button>
     <span class="sp"></span>
     <button class="btn primary" id="doneBtn">${nextKid() ? "Mark done & next swimmer" : "Mark done"}</button>
@@ -814,6 +814,7 @@ function openKid(key){
     closeHook = null; closeSheet(); toast(`${kid.name} moved to ${coachName(to)}`); });
   if ($("#rmKid")) $("#rmKid").onclick = async () => { if (!confirm(`Remove ${kid.name} from the academy list? Past reports are kept.`)) return; await patch(P.kid(cid, id), { active:false }); closeHook = null; closeSheet(); toast(`${kid.name} removed`); };
   $("#pdfOne").onclick = async () => { await flush(); downloadPdfs([{ kid, r }], "single"); };
+  $("#sendOne") && ($("#sendOne").onclick = async () => { await flush(); if (!r.done) return toast("Mark the report done first"); closeHook = null; if (window.VXWA) VXWA.one(S.kids[key] || kid); });
   $("#revBtn") && ($("#revBtn").onclick = async () => { if (r.reviewedAt) { r.reviewedAt = null; r.reviewedBy = null; } else { r.reviewedAt = Date.now(); r.reviewedBy = S.me.id; r.done = true; }
     dirty = true; await flush(); closeHook = null; closeSheet(); toast(r.reviewedAt ? "Marked reviewed" : "Review removed"); });
   $("#doneBtn").onclick = async () => { r.done = true; dirty = true; await flush(); const nk = nextKid(); closeHook = null; closeSheet(); if (nk) openKid(`${nk.cid}/${nk.id}`); else toast("All done for this level"); };
@@ -854,6 +855,11 @@ const safeName = s => String(s).replace(/[\\/:*?"<>|]+/g, "").trim();
 async function deliver(filename, blob){
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+/* One swimmer's report as a PDF file, for sharing */
+async function pdfFile(kid, r){
+  const wk = S.week; await ensureFonts();
+  return new File([PDFGEN.build(window.jspdf.jsPDF, [reportData(kid, r)]).output("blob")], `${safeName(kid.name)} – Week of ${wk}.pdf`, { type: "application/pdf" });
 }
 async function downloadPdfs(items, mode, tagIn){
   if (!(await ensureFonts())) toast("Using a standard font – the brand font couldn't load");
@@ -910,9 +916,9 @@ $("#mgBar").addEventListener("click", e => { const b = e.target.closest("[data-v
 $("#coachSel").onchange = e => { S.coachSel = e.target.value; ls.set("vx_cf", S.coachSel); render(); };
 $("#wPrev").onclick = () => changeWeek(-1); $("#wNext").onclick = () => changeWeek(1);
 $("#meBtn").onclick = askName; $("#progBtn") && ($("#progBtn").onclick = () => pickProgram(true)); $("#teamBtn").onclick = () => adminSheet("people");
-$("#addBtn").onclick = addKids; $("#deckBtn") && ($("#deckBtn").onclick = () => { S.view = "deck"; render(); window.scrollTo(0, 0); }); $("#calBtn") && ($("#calBtn").onclick = () => { S.view = "calendar"; render(); window.scrollTo(0, 0); }); $("#notesBtn").onclick = groupNotes; $("#attBtn").onclick = attendance; $("#dlAllBtn").onclick = downloadAll;
+$("#addBtn").onclick = addKids; $("#deckBtn") && ($("#deckBtn").onclick = () => { S.view = "deck"; render(); window.scrollTo(0, 0); }); $("#calBtn") && ($("#calBtn").onclick = () => { S.view = "calendar"; render(); window.scrollTo(0, 0); }); $("#notesBtn").onclick = groupNotes; $("#attBtn").onclick = attendance; $("#dlAllBtn").onclick = downloadAll; $("#sendBtn").onclick = () => { if (window.VXWA) VXWA.list(); };
 
-window.VX = { campOf, currentCamp, periodOfWeek, periodOn, kidsForWeek, termKids, teaches, kidCoaches, sessionIsMine, allRows, setProgram, pickProgram, allCoachIds, myProgs, S, sb, esc, openSheet, closeSheet, head, toast, mgmt, coachName, ageOf, fmtTime, timeVal, fromIso, iso, sundayOf, weekLabel, MON, DAYS, norm, visibleCoachIds, toRep, downloadPdfs, deliver, render, groupOf, loadBase, reportOf,
+window.VX = { campOf, currentCamp, periodOfWeek, periodOn, kidsForWeek, termKids, teaches, kidCoaches, sessionIsMine, allRows, setProgram, pickProgram, allCoachIds, myProgs, S, sb, esc, openSheet, closeSheet, head, toast, mgmt, coachName, ageOf, fmtTime, timeVal, fromIso, iso, sundayOf, weekLabel, MON, DAYS, norm, visibleCoachIds, toRep, downloadPdfs, pdfFile, reportData, levelKids: n => n ? kidsInLevel(n) : allLevelKids(), deliver, render, groupOf, loadBase, reportOf,
   saveAtt: async (kid, i, v) => { const r = getReport(kid); r.abs = Array.isArray(r.abs) ? r.abs : [0,0,0,0,0,0,0]; r.att[i] = v === "P" || v === true ? 1 : 0; r.abs[i] = v === "A" ? 1 : 0; if (!r.attTotal && sessCount(kid)) r.attTotal = String(sessCount(kid)); r.updatedAt = Date.now(); r.updatedBy = S.me.id; await put(P.report(kid.cid, kid.id), r); },
   goWeek: ws => { S.week = iso(sundayOf(fromIso(ws))); S.reports = {}; S.notes = {}; S.view = "swimmers"; render(); return loadWeek(); },
   openReport: async (sid, week) => { const e = Object.entries(S.allKids).find(([, k]) => k.id === sid); if (!e) return toast("This swimmer is no longer in the active list");
