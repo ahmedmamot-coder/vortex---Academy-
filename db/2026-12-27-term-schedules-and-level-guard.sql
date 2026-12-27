@@ -16,9 +16,13 @@ revoke all on public.acad_terms, public.acad_term_schedules from anon, authentic
 grant select on public.acad_terms, public.acad_term_schedules to authenticated;
 drop policy if exists acad_terms_read on public.acad_terms;
 create policy acad_terms_read on public.acad_terms for select to authenticated using ((select acad_role()) is not null);
-drop policy if exists acad_term_sched_read on public.acad_term_schedules;
-create policy acad_term_sched_read on public.acad_term_schedules for select to authenticated using (
-  (select acad_is_mgmt()) or (select acad_my_coach_ids()) @> array[coach_id] or acad_session_coaches(sessions) && (select acad_my_coach_names()));
+-- only when the table has no rule yet: a later change limits it to management, and running this file again must not reopen it
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'acad_term_schedules') then
+    create policy acad_term_sched_read on public.acad_term_schedules for select to authenticated using (
+      (select acad_is_mgmt()) or (select acad_my_coach_ids()) @> array[coach_id] or acad_session_coaches(sessions) && (select acad_my_coach_names()));
+  end if;
+end $$;
 
 create or replace function public.acad_today() returns date language sql stable set search_path to 'public' as $$ select (now() at time zone 'Asia/Qatar')::date $$;
 

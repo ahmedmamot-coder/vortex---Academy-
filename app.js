@@ -210,7 +210,10 @@ async function loadTerms(){
   S.pastTerms = all; const kept = {}; // a copied term doesn't change, so it is read once and reused on every refresh
   await Promise.all(t.data.filter(x => x.kept_at).map(async x => {
     if (keptAt[x.start_date] === x.kept_at && S.kept[x.start_date]) { kept[x.start_date] = S.kept[x.start_date]; return; }
-    const r = await allRows(() => sb.from("acad_term_schedules").select("*").eq("term_start", x.start_date), "swimmer_id"); if (r.error) throw r.error;
+    const read = t => allRows(() => sb.from(t).select("*").eq("term_start", x.start_date), "swimmer_id");
+    let r = await read(mgmt() ? "acad_term_schedules" : "acad_term_schedules_coach"); // coaches read a view without payment
+    if (r.error && !mgmt() && /^(42P01|PGRST205)$/.test(r.error.code || "")) r = await read("acad_term_schedules"); // the view isn't in the database yet
+    if (r.error) throw r.error;
     kept[x.start_date] = {}; r.data.forEach(k => { kept[x.start_date][k.swimmer_id] = k; }); keptAt[x.start_date] = x.kept_at; }));
   S.kept = kept; S.keptTerms = all.filter(x => x.kept);
 }
