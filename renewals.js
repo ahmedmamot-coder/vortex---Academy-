@@ -146,5 +146,5 @@ function wire(el){
   el.querySelectorAll("[data-open]").forEach(b => b.onclick = () => window.VXP && VXP.open(b.dataset.open));
 }
 const api = { render, classify, sameTerm, termKey, defaultTerm };
-if (typeof module !== "undefined") module.exports = api; else window.VXN = api;
+if (typeof module !== "undefined") module.exports = api; else window.VXRN = api;
 })();
